@@ -741,6 +741,41 @@ Describe 'Build-RulebookSite' {
         }
         $ci | Should-MatchString 'data-id="AL0001" data-level="essential" data-stage="ci" [^>]*tabindex="0">'
         $rule | Should-MatchString 'data-id="LC0029" data-level="essential" data-stage="default" [^>]*tabindex="0">'
+        # The Default column and the differences view (#144, D61). The column sits between Rule and the first level, so
+        # a group row spans the levels plus two; it is no grid cell (no data-level, no tabindex). Hugo marks a level
+        # cell whose effective action differs from the cell to its left (the first level from the effective default)
+        # and every row with such a cell with data-changed; matrix.js only reads it.
+        $default | Should-MatchString ([regex]::Escape('<thead><tr><th scope="col">Rule</th><th scope="col" class="default">Default</th><th scope="col"><a href="/rulebook/levels/essential/">Essential</a></th>'))
+        $default | Should-MatchString ([regex]::Escape('<tr class="group" data-group="AL"><th colspan="6" scope="rowgroup">AL</th></tr>'))
+        foreach ($text in $default, $ci) {
+            $defaults = [regex]::Matches($text, '<td class="default a-[a-z]+"[^>]*>')
+            $defaults.Count | Should-Be 30
+            foreach ($match in $defaults) { $match.Value | Should-NotMatchString 'data-level|tabindex' }
+        }
+        # CM0001 is off by default (author severity Info): Default None with the off badge; essential and recommended
+        # repeat None, strict (Info) and complete (Warning) change it.
+        $cm = [regex]::Match($default, '<tr data-id="CM0001"[^\n]*</tr>').Value
+        $cm | Should-MatchString ([regex]::Escape('<tr data-id="CM0001" data-analyzer="CM" data-title="" data-changed><th scope="row">'))
+        $cm | Should-MatchString ([regex]::Escape('<td class="default a-none" data-default="None"><span class="chip">None</span><span class="mark mark-off" title="Disabled by default, author severity Info">off</span></td>'))
+        foreach ($slug in 'essential', 'recommended') { $cm | Should-MatchString "data-level=`"$slug`" data-stage=`"default`" data-action=`"None`" data-source=`"default`" tabindex=" }
+        $cm | Should-MatchString 'data-level="strict" data-stage="default" data-action="Info" data-source="level:strict" data-changed tabindex='
+        $cm | Should-MatchString 'data-level="complete" data-stage="default" data-action="Warning" data-source="level:complete" data-changed tabindex='
+        $default | Should-MatchString ([regex]::Escape('<tr data-id="LC0054" data-analyzer="LC" data-title="" data-changed><th scope="row"><a href="/rulebook/rules/lc0054/">LC0054</a></th><td class="default a-none" data-default="None"><span class="chip">None</span><span class="mark mark-off" title="Disabled by default, author severity Info">off</span></td>'))
+        # LC0029 on ci: Default Warning, essential lowers it to None (a change).
+        $ci | Should-MatchString ([regex]::Escape('<td class="default a-warning" data-default="Warning"><span class="chip">Warning</span></td><td class="a-none" data-id="LC0029" data-level="essential" data-stage="ci" data-action="None" data-source="level:essential" data-changed tabindex="-1">'))
+        # LC0089 is Warning everywhere: no change, no data-changed on the row.
+        $default | Should-MatchString ([regex]::Escape('<tr data-id="LC0089" data-analyzer="LC" data-title=""><th scope="row">'))
+        ([regex]::Matches($default, '<tr data-id="[^"]+"[^>]* data-changed>')).Count | Should-Be 18
+        ([regex]::Matches($ci, '<tr data-id="[^"]+"[^>]* data-changed>')).Count | Should-Be 19
+        ([regex]::Matches($default, '<td [^>]*data-level="[^"]+"[^>]* data-changed tabindex=')).Count | Should-Be 28
+        ([regex]::Matches($ci, '<td [^>]*data-level="[^"]+"[^>]* data-changed tabindex=')).Count | Should-Be 29
+        # A rule page has no Default column and no differences.
+        $rule | Should-NotMatchString 'class="default'
+        $rule | Should-NotMatchString 'data-changed'
+        # The checkbox of the filters (the form stays hidden without JavaScript) and the popover line of an override or
+        # a quarantine cell, which matrix.js fills.
+        $default | Should-MatchString ([regex]::Escape('<label class="check"><input type="checkbox" name="diff" value="1"> Only differences</label>'))
+        $default | Should-MatchString '<p class="popover-title"></p>\s*<p class="popover-without" hidden></p>'
         # In-context help (#143). how-it-works/ is a page of kind help with its lead and description; each of its four
         # paragraphs ends with a link whose href is a docs map value of the data file, and the markers link their pages.
         $docs = (Get-Content -LiteralPath $siteFixture -Raw | ConvertFrom-Json -AsHashtable)['docs']
@@ -751,18 +786,24 @@ Describe 'Build-RulebookSite' {
         Should-BeCollection -Actual ([string[]]@([regex]::Matches($help, '<a class="more" href="([^"]+)">') | ForEach-Object { $_.Groups[1].Value })) -Expected @($docs['levels'], $docs['alProject'], $docs['dashboard'], $docs['changingARule'])
         ([regex]::Matches($help, '<h2 id="[a-z]+">[^<]+</h2>\n<p>[^\n]*<a class="more" href="[^"]+">[^<]+</a></p>')).Count | Should-Be 4
         foreach ($key in 'overrides', 'twins', 'quarantine') { $help | Should-MatchString ([regex]::Escape("<a href=`"$($docs[$key])`">")) }
+        # The cells paragraph names the Default column and Only differences before its link (#144).
+        $help | Should-MatchString '<h2 id="cells">Cells</h2>\n<p>[^\n]*<strong>Default</strong> column[^\n]*<strong>Only differences</strong>[^\n]*<a class="more" '
         # The header Help link opens it on every page (and marks it there), so do the landing card and the legend.
         foreach ($text in $index, $default, $ci, $level, $rule, $setup) { $text | Should-MatchString ([regex]::Escape('<a class="nav-docs" href="/rulebook/how-it-works/">Help</a>')) }
         $help | Should-MatchString ([regex]::Escape('<a class="nav-docs" href="/rulebook/how-it-works/" aria-current="page">Help</a>'))
-        # The legend: five focusable markers whose aria-label is the explanation (site.css shows it as the tooltip; no
-        # title, so the browser shows no second tooltip), and the link to how-it-works/ instead of docsUrl.
+        # The legend: six focusable markers whose aria-label is the explanation (site.css shows it as the tooltip; no
+        # title, so the browser shows no second tooltip), the sixth (Default, #144) with the off badge of the Default
+        # column, and the link to how-it-works/ instead of docsUrl.
         foreach ($text in $default, $rule) {
             $legend = [regex]::Match($text, '<details class="legend">[\s\S]*?</details>').Value
-            Should-BeCollection -Actual ([string[]]@([regex]::Matches($legend, '<span class="tip" tabindex="0" role="img" aria-label="([A-Z][a-z ]+): [^"]+">') | ForEach-Object { $_.Groups[1].Value })) -Expected @('Override', 'Twins', 'Stage file', 'No marker', 'Quarantine')
+            Should-BeCollection -Actual ([string[]]@([regex]::Matches($legend, '<span class="tip" tabindex="0" role="img" aria-label="([A-Z][a-z ]+): [^"]+">') | ForEach-Object { $_.Groups[1].Value })) -Expected @('Override', 'Twins', 'Stage file', 'No marker', 'Quarantine', 'Default')
+            $legend | Should-MatchString ([regex]::Escape('<span class="mark mark-off">off</span>'))
             $legend | Should-NotMatchString 'class="tip"[^>]* title='
             $legend | Should-MatchString ([regex]::Escape('<a href="/rulebook/how-it-works/">How this works</a>'))
             $legend | Should-NotMatchString 'docs/dashboard\.md'
         }
+        # The stage sentence of the legend: the stage links keep the filters, Only differences included (#144).
+        $default | Should-MatchString 'The stage links at the top switch the grid and keep the filters, <strong>Only differences</strong> included: it keeps the rows where a level changes the effective action'
         # A lead under every title, and the description of the data file below it on the stage and level pages.
         $ci | Should-MatchString '</h1>\n<p class="lead">The action every rule gets on every level in the stage CI;[^<]+</p>\n<p class="intro">Pull request and release builds\.'
         $level | Should-MatchString '</h1>\n<p class="lead">The rules the level Strict changes,[^<]+</p>\n<p class="intro">Recommended with advisory rules'
@@ -781,6 +822,34 @@ Describe 'Build-RulebookSite' {
                 $ids -ccontains $fragment | Should-BeTrue -Because "$link names a heading of $file"
             }
         }
+    }
+
+    It 'shows a dash in the Default column of an id outside the catalog and counts only its level-to-level changes' -Skip:($null -eq (Get-Command -Name 'hugo' -ErrorAction SilentlyContinue)) {
+        # An id no catalog knows (unknown true, default null) has no baseline (#144, D61): its Default cell is a dash
+        # without data-default, and its first level never counts as a change.
+        $site = New-SiteCopy
+        $file = Join-Path $site 'data' 'rulebook.json'
+        $data = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+        $cells = [ordered]@{}
+        foreach ($level in $data['levels']) {
+            foreach ($stage in $data['stages']) {
+                $key = '{0}.{1}' -f $level['slug'], $stage['slug']
+                $cells[$key] = if ($level['slug'] -ceq 'essential') { [ordered]@{ action = $null; source = 'default' } } else { [ordered]@{ action = 'Warning'; source = 'level:recommended' } }
+            }
+        }
+        $data['rules'] = @($data['rules']) + @([ordered]@{ id = 'ZZ0001'; analyzer = 'ZZ'; title = ''; docsUrl = ''; default = $null; enabledByDefault = $null; unknown = $true; justifications = @{}; cells = $cells })
+        [System.IO.File]::WriteAllText($file, ($data | ConvertTo-Json -Depth 20))
+        $staging = New-Staging
+        $null = Build-RulebookSite -SitePath $site -BaseUrl $baseUrl -Destination $staging
+        $default = Get-Content -LiteralPath (Join-Path $staging 'stages' 'default' 'index.html') -Raw
+        $row = [regex]::Match($default, '<tr data-id="ZZ0001"[^\n]*</tr>').Value
+        $row | Should-MatchString ([regex]::Escape('<tr data-id="ZZ0001" data-analyzer="ZZ" data-title="" data-unknown data-changed><th scope="row">'))
+        $row | Should-MatchString ([regex]::Escape('</th><td class="default a-unset"><span class="chip" title="Not in the catalog">&ndash;</span></td><td '))
+        $row | Should-NotMatchString 'data-default'
+        $row | Should-MatchString 'data-level="essential" data-stage="default" data-action="" data-source="default" tabindex='
+        $row | Should-MatchString 'data-level="recommended" data-stage="default" data-action="Warning" data-source="level:recommended" data-changed tabindex='
+        $row | Should-MatchString 'data-level="strict" data-stage="default" data-action="Warning" data-source="level:recommended" tabindex='
+        $row | Should-MatchString 'data-level="complete" data-stage="default" data-action="Warning" data-source="level:recommended" tabindex='
     }
 
     It 'ships equal dark token sets for the toggle and the system setting, and the light set for print' {
