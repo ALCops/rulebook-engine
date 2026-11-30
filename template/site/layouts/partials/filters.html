@@ -1,4 +1,4 @@
-{{- /* Shown by matrix.js; the filters live in the URL hash (#analyzer=&action=&source=&q=), so a link keeps them. */ -}}
+{{- /* Shown by matrix.js; the filters live in the URL hash (#analyzer=&action=&source=&q=&diff=1), so a link keeps them. */ -}}
 {{- $analyzers := slice -}}
 {{- range .data.rules }}{{ if not (in $analyzers .analyzer) }}{{ $analyzers = $analyzers | append .analyzer }}{{ end }}{{ end -}}
 <form class="filters" role="search" hidden>
@@ -32,5 +32,6 @@
   <label>Id or title
     <input type="search" name="q" autocomplete="off">
   </label>
+  <label class="check"><input type="checkbox" name="diff" value="1"> Only differences</label>
   <output class="row-count" aria-live="polite"></output>
 </form>

@@ -220,6 +220,7 @@ table.endpoints td { white-space: nowrap; }
 .filters label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--muted); }
 .filters select, .filters input { height: 1.85rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.85rem; }
 .filters .check { flex-direction: row; align-items: center; gap: 0.35rem; padding-bottom: 0.35rem; }
+.filters .check input { height: auto; padding: 0; }
 .row-count { color: var(--muted); font-size: 0.8rem; font-family: var(--mono); }
 
 /* Tables */
@@ -279,6 +280,7 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 /* Popover */
 .popover { position: absolute; z-index: 7; padding: 0.5rem; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow); }
 .popover-title { margin: 0 0 0.4rem; font: 0.75rem var(--mono); color: var(--muted); }
+.popover-without { margin: -0.2rem 0 0.4rem; font: 0.75rem var(--mono); color: var(--muted); }
 .popover-actions { display: flex; gap: 0.25rem; margin-top: 0.25rem; }
 .popover button, .cart button, .stage-summary button { padding: 0.15rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); cursor: pointer; font-size: 0.8rem; }
 .popover button:hover, .cart button:hover { border-color: var(--accent); }
