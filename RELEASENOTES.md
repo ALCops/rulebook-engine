@@ -1,5 +1,9 @@
 # Release notes
 
+## v1.0.0-beta.10
+
+- Differences view: every stage grid gets a **Default** column with the analyzer default of each rule (`None` with an `off` badge for a rule the analyzer turns off by default, a dash for an id outside the catalog), and an **Only differences** filter keeps the rows where a level changes the action from the column to its left and dims the cells that repeat it, with `#diff=1` kept by the stage links; the popover of an override or quarantine cell says what the cell would be without it; the comparison is computed when the site is built (D61); `site/` changes, so an organization that edited a site file finds it under "Skipped: local changes" of the update ([#TBD](https://github.com/ALCops/rulebook-engine/pull/TBD))
+
 ## v1.0.0-beta.9
 
 - Per-rule placements: every one of the 628 diagnostics now has its own place in every level and stage, judged from what it catches and what breaks when it is ignored, with its own one-sentence justification (D60). Recommended is the Rulebook opinion per rule and can sit above or below the author's severity; Error marks only a definite defect, never style, naming, advice or an opt-in rule. 144 diagnostics change in at least one level or stage: Essential gains 23 rules (security exposures, actions and controls the client drops, analyzers and app.json features that silently do not load) and drops 16 PlatformCop rules that are likely bugs or advice; AL0821, AA0211, AA0243, AS0103, PC0012, PC0017, PC0019, PC0020 and PC0036 become Error everywhere, and AA0476 and TA0002 Error from Recommended (only test code is hit); PC0025 moves from Error to Warning; at Recommended 93 rules sit lower and 15 higher; LC0091 joins the CI relaxations. A green pipeline can turn red on a raised rule: the update pull request shows the effective diff per endpoint before you merge ([#155](https://github.com/ALCops/rulebook-engine/pull/155))
