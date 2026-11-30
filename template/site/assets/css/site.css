@@ -219,6 +219,8 @@ table.endpoints td { white-space: nowrap; }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 0.75rem; margin: 0.75rem 0; }
 .filters label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--muted); }
 .filters select, .filters input { height: 1.85rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.85rem; }
+.filters .check { flex-direction: row; align-items: center; gap: 0.35rem; padding-bottom: 0.35rem; }
+.filters .check input { height: auto; padding: 0; }
 .row-count { color: var(--muted); font-size: 0.8rem; font-family: var(--mono); }
 
 /* Tables */
@@ -244,6 +246,12 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 .matrix td { min-width: 6.5rem; cursor: pointer; white-space: nowrap; }
 .matrix td:hover { background: var(--surface); }
 .matrix td:focus, .matrix th[scope="row"] a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The Default column (#144): the effective analyzer default, the baseline of the differences view; not a cell to
+   click. With Only differences on, matrix.js sets .is-diff and the chip of a cell that repeats the cell to its left
+   dims; its marker stays at full strength, so an override badge on such a cell stays visible. */
+.matrix td.default { cursor: default; }
+.matrix td.default:hover { background: none; }
+.matrix-root.is-diff td[data-level]:not([data-changed]) > .chip { opacity: 0.45; }
 .table-wrap { overflow-x: auto; }
 
 /* Actions: a chip per cell and per action label */
@@ -264,6 +272,7 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 .mark-override, .mark-quarantine { padding: 0 0.3rem; border-radius: 3px; color: var(--mark-text); font: 700 0.7rem/1.3 var(--mono); }
 .mark-override { background: var(--override); }
 .mark-quarantine { background: var(--quarantine); }
+.mark-off { padding: 0 0.3rem; border-radius: 3px; border: 1px solid var(--line-strong); color: var(--muted); font: 600 0.65rem/1.3 var(--mono); }
 .legend { margin: 1.25rem 0; max-width: 52rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
 .legend summary { cursor: pointer; font-weight: 600; }
 .legend ul { padding-left: 0; }
@@ -272,6 +281,7 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 /* Popover */
 .popover { position: absolute; z-index: 7; padding: 0.5rem; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow); }
 .popover-title { margin: 0 0 0.4rem; font: 0.75rem var(--mono); color: var(--muted); }
+.popover-without { margin: -0.2rem 0 0.4rem; font: 0.75rem var(--mono); color: var(--muted); }
 .popover-actions { display: flex; gap: 0.25rem; margin-top: 0.25rem; }
 .popover button, .cart button, .stage-summary button { padding: 0.15rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); cursor: pointer; font-size: 0.8rem; }
 .popover button:hover, .cart button:hover { border-color: var(--accent); }

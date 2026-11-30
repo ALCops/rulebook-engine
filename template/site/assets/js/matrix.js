@@ -1,5 +1,7 @@
-// The matrix pages: filters in the URL hash, the row counter, the stage links that keep the filters, the keyboard
-// route through a grid (one Tab stop, the arrow keys move between the cells, #113) and the popover of a cell. A choice in the popover (or a Release button of the stage page) is sent as the event
+// The matrix pages: filters in the URL hash (Only differences included, #144: the rows and cells Hugo marked with
+// data-changed at build time; nothing is computed here), the row counter, the stage links that keep the filters, the
+// keyboard route through a grid (one Tab stop, the arrow keys move between the cells, #113) and the popover of a
+// cell. A choice in the popover (or a Release button of the stage page) is sent as the event
 // "rulebook:choose" with { id, level, stage, action }, action being one of the five actions, 'reset' or 'release';
 // cart.mjs listens for it. Without JavaScript the pages show the full grid and nothing here is needed.
 (function () {
@@ -15,6 +17,7 @@
       action: params.get('action') || '',
       source: params.get('source') || '',
       q: params.get('q') || '',
+      diff: params.get('diff') === '1' ? '1' : '',
     };
   }
 
@@ -32,6 +35,7 @@
   }
 
   function rowMatches(row, filters) {
+    if (filters.diff && !row.hasAttribute('data-changed')) return false;
     if (filters.analyzer && row.dataset.analyzer !== filters.analyzer) return false;
     if (filters.q) {
       var text = (row.dataset.id + ' ' + (row.dataset.title || '')).toLowerCase();
@@ -49,6 +53,7 @@
 
   function apply(filters) {
     if (!root) return;
+    root.classList.toggle('is-diff', !!filters.diff);
     var rows = root.querySelectorAll('tbody tr');
     var shown = 0;
     var total = 0;
@@ -70,7 +75,13 @@
     if (group) group.hidden = !groupShown;
     keepTabStop(root.querySelector('table[role="grid"]'));
     var counter = form && form.querySelector('.row-count');
-    if (counter) counter.textContent = shown === total ? total + ' rules' : shown + ' of ' + total + ' rules';
+    if (counter) {
+      // With Only differences: how many rules have a difference out of all rules, or, when another filter narrows
+      // them, how many of those are shown.
+      var changed = root.querySelectorAll('tbody tr[data-changed]').length;
+      if (filters.diff) counter.textContent = shown === changed ? changed + ' of ' + total + ' rules with differences' : shown + ' of ' + changed + ' rules with differences';
+      else counter.textContent = shown === total ? total + ' rules' : shown + ' of ' + total + ' rules';
+    }
   }
 
   function updateStageLinks(hash) {
@@ -81,14 +92,27 @@
     }
   }
 
+  // A field the form lacks (a filters.html an organization kept from before #144) is skipped; readForm starts from
+  // the hash, so a key such a form cannot carry (diff=1) survives the next input.
+  var FIELDS = ['analyzer', 'action', 'source', 'q', 'diff'];
+
   function readForm() {
-    var filters = {};
-    ['analyzer', 'action', 'source', 'q'].forEach(function (name) { filters[name] = form.elements[name].value.trim(); });
+    var filters = readHash();
+    FIELDS.forEach(function (name) {
+      var field = form.elements[name];
+      if (!field) return;
+      filters[name] = field.type === 'checkbox' ? (field.checked ? '1' : '') : field.value.trim();
+    });
     return filters;
   }
 
   function fillForm(filters) {
-    ['analyzer', 'action', 'source', 'q'].forEach(function (name) { form.elements[name].value = filters[name]; });
+    FIELDS.forEach(function (name) {
+      var field = form.elements[name];
+      if (!field) return;
+      if (field.type === 'checkbox') field.checked = filters[name] === '1';
+      else field.value = filters[name];
+    });
   }
 
   if (root && form) {
@@ -204,6 +228,13 @@
     var popover = template.content.firstElementChild.cloneNode(true);
     var data = cell.dataset;
     popover.querySelector('.popover-title').textContent = data.id + ' on ' + data.level + '.' + data.stage + ': ' + (data.action || 'unset');
+    // An override or a quarantine cell says what it would be without it (the fallback of the data file).
+    var without = popover.querySelector('.popover-without');
+    if (without) {
+      var decided = (data.source === 'override' || data.source === 'quarantine') && data.fallbackSource !== undefined;
+      without.hidden = !decided;
+      if (decided) without.textContent = 'Without this: ' + (data.fallback || 'unset') + ' (' + data.fallbackSource + ')';
+    }
     popover.querySelector('[data-choose="reset"]').hidden = data.source !== 'override';
     popover.querySelector('[data-choose="release"]').hidden = data.source !== 'quarantine';
     popover.addEventListener('click', function (event) {
