@@ -75,7 +75,10 @@
     keepTabStop(root.querySelector('table[role="grid"]'));
     var counter = form && form.querySelector('.row-count');
     if (counter) {
-      if (filters.diff) counter.textContent = shown + ' of ' + total + ' rules with differences';
+      // With Only differences: how many rules have a difference out of all rules, or, when another filter narrows
+      // them, how many of those are shown.
+      var changed = root.querySelectorAll('tbody tr[data-changed]').length;
+      if (filters.diff) counter.textContent = shown === changed ? changed + ' of ' + total + ' rules with differences' : shown + ' of ' + changed + ' rules with differences';
       else counter.textContent = shown === total ? total + ' rules' : shown + ' of ' + total + ' rules';
     }
   }
@@ -88,11 +91,12 @@
     }
   }
 
-  // A field the form lacks (a filters.html an organization kept from before #144) is skipped.
+  // A field the form lacks (a filters.html an organization kept from before #144) is skipped; readForm starts from
+  // the hash, so a key such a form cannot carry (diff=1) survives the next input.
   var FIELDS = ['analyzer', 'action', 'source', 'q', 'diff'];
 
   function readForm() {
-    var filters = {};
+    var filters = readHash();
     FIELDS.forEach(function (name) {
       var field = form.elements[name];
       if (!field) return;

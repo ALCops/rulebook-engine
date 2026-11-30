@@ -247,10 +247,11 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 .matrix td:hover { background: var(--surface); }
 .matrix td:focus, .matrix th[scope="row"] a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The Default column (#144): the effective analyzer default, the baseline of the differences view; not a cell to
-   click. With Only differences on, matrix.js sets .is-diff and the cells that repeat the cell to their left dim. */
+   click. With Only differences on, matrix.js sets .is-diff and the chip of a cell that repeats the cell to its left
+   dims; its marker stays at full strength, so an override badge on such a cell stays visible. */
 .matrix td.default { cursor: default; }
 .matrix td.default:hover { background: none; }
-.matrix-root.is-diff td[data-level]:not([data-changed]) > * { opacity: 0.35; }
+.matrix-root.is-diff td[data-level]:not([data-changed]) > .chip { opacity: 0.45; }
 .table-wrap { overflow-x: auto; }
 
 /* Actions: a chip per cell and per action label */
