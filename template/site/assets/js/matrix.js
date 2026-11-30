@@ -1,6 +1,7 @@
 // The matrix pages: filters in the URL hash (Only differences included, #144: the rows and cells Hugo marked with
 // data-changed at build time; nothing is computed here), the row counter, the stage links that keep the filters, the
-// keyboard route through a grid (one Tab stop, the arrow keys move between the cells, #113) and the popover of a cell. A choice in the popover (or a Release button of the stage page) is sent as the event
+// keyboard route through a grid (one Tab stop, the arrow keys move between the cells, #113) and the popover of a
+// cell. A choice in the popover (or a Release button of the stage page) is sent as the event
 // "rulebook:choose" with { id, level, stage, action }, action being one of the five actions, 'reset' or 'release';
 // cart.mjs listens for it. Without JavaScript the pages show the full grid and nothing here is needed.
 (function () {

@@ -2,7 +2,7 @@
 
 ## v1.0.0-beta.10
 
-- Differences view: every stage grid gets a **Default** column with the analyzer default of each rule (`None` with an `off` badge for a rule the analyzer turns off by default, a dash for an id outside the catalog), and an **Only differences** filter keeps the rows where a level changes the action from the column to its left and dims the cells that repeat it, with `#diff=1` kept by the stage links; the popover of an override or quarantine cell says what the cell would be without it; the comparison is computed when the site is built (D61); `site/` changes, so an organization that edited a site file finds it under "Skipped: local changes" of the update ([#TBD](https://github.com/ALCops/rulebook-engine/pull/TBD))
+- Differences view: every stage grid gets a **Default** column with the analyzer default of each rule (`None` with an `off` badge for a rule the analyzer turns off by default, a dash for an id outside the catalog), and an **Only differences** filter keeps the rows where a level changes the action from the column to its left and dims the actions that repeat it, with `#diff=1` kept by the stage links; the popover of an override or quarantine cell says what the cell would be without it; the comparison is computed when the site is built (D61); `site/` changes, so an organization that edited a site file finds it under "Skipped: local changes" of the update ([#TBD](https://github.com/ALCops/rulebook-engine/pull/TBD))
 
 ## v1.0.0-beta.9
 
