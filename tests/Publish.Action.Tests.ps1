@@ -15,27 +15,32 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'Helpers' 'RepoFixture.ps1')
 
     # On GitHub Actions these point at the real job; the tests must not write into them.
-    $script:saved = @{ Output = $env:GITHUB_OUTPUT; Summary = $env:GITHUB_STEP_SUMMARY; Repository = $env:GITHUB_REPOSITORY; Token = $env:INPUT_TOKEN }
+    $script:saved = @{ Output = $env:GITHUB_OUTPUT; Summary = $env:GITHUB_STEP_SUMMARY; Repository = $env:GITHUB_REPOSITORY; Token = $env:INPUT_TOKEN; DistToken = $env:INPUT_DISTTOKEN }
     $env:GITHUB_OUTPUT = $null
     $env:GITHUB_STEP_SUMMARY = $null
     $env:INPUT_TOKEN = $null
+    $env:INPUT_DISTTOKEN = $null
+    $script:gitMissing = $null -eq (Get-Command git -ErrorAction SilentlyContinue)
 
     function Get-TestFolder {
         return Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
     }
 
     function Copy-Template {
-        # A copy of template/ with baseUrl set, or left empty with -EmptyBaseUrl; -NoSite sets site.enabled to false.
-        param([switch]$EmptyBaseUrl, [switch]$NoSite)
+        # A copy of template/ with baseUrl set, or left empty with -EmptyBaseUrl; -NoSite sets site.enabled to false;
+        # -Dist sets publish.target dist-repo with the dist repository Contoso/rulebook-dist, branch main.
+        param([switch]$EmptyBaseUrl, [switch]$NoSite, [switch]$Dist)
         $destination = Get-TestFolder
         Copy-FixtureTree -Source $script:templateDir -Destination $destination
         $data = Join-Path $destination 'site' 'data'
         if (Test-Path -LiteralPath $data) { Remove-Item -LiteralPath $data -Recurse -Force }
         $setBaseUrl = -not $EmptyBaseUrl
         $siteOff = [bool]$NoSite
+        $toDist = [bool]$Dist
         Edit-FixtureJson -Path (Join-Path $destination '.github' 'Rulebook-Settings.json') -Script {
             if ($setBaseUrl) { $_.baseUrl = 'https://contoso.github.io/rulebook' }
             if ($siteOff) { $_.site.enabled = $false }
+            if ($toDist) { $_.publish = [pscustomobject]@{ target = 'dist-repo'; repository = 'Contoso/rulebook-dist'; branch = 'main' } }
         }
         return (Resolve-Path -LiteralPath $destination).ProviderPath
     }
@@ -63,7 +68,8 @@ AfterAll {
     $env:GITHUB_STEP_SUMMARY = $script:saved.Summary
     $env:GITHUB_REPOSITORY = $script:saved.Repository
     $env:INPUT_TOKEN = $script:saved.Token
-    Remove-Module Rulebook.Publish, Rulebook.Site, Rulebook.Levels, Rulebook.Catalog, Rulebook.Generate, Rulebook.Action, Rulebook.Common -ErrorAction SilentlyContinue
+    $env:INPUT_DISTTOKEN = $script:saved.DistToken
+    Remove-Module Rulebook.Publish, Rulebook.Site, Rulebook.Levels, Rulebook.Catalog, Rulebook.Generate, Rulebook.Action, Rulebook.GitHub, Rulebook.Common -ErrorAction SilentlyContinue
 }
 
 Describe 'actions/Publish/action.yaml' {
@@ -81,15 +87,17 @@ Describe 'actions/Publish/action.yaml' {
         @{ Name = 'target'; Default = "''" }
         @{ Name = 'deploy'; Default = "'true'" }
         @{ Name = 'skipCheck'; Default = "'false'" }
-        @{ Name = 'checkWindowSeconds'; Default = "'660'" }
+        @{ Name = 'checkWindowSeconds'; Default = "''" }
         @{ Name = 'token'; Default = '${{ github.token }}' }
+        @{ Name = 'distToken'; Default = "''" }
         @{ Name = 'hugoPath'; Default = "'hugo'" }
     ) {
         $yaml | Should-MatchString ("(?ms)^  {0}:\n.*?^    default: {1}$" -f $Name, [regex]::Escape($Default))
     }
 
     It 'declares the outputs stagingPath, failure and pageUrl' {
-        $yaml | Should-MatchString '(?m)^  failure:\n.*\n    value: \$\{\{ steps\.hugo\.outputs\.failure \|\| steps\.stage\.outputs\.failure \}\}$'
+        $yaml | Should-MatchString '(?m)^  failure:\n.*\n    value: \$\{\{ steps\.hugo\.outputs\.failure \|\| steps\.stage\.outputs\.failure \|\| steps\.push\.outputs\.failure \}\}$'
+        $yaml | Should-MatchString '(?m)^  target:\n.*\n    value: \$\{\{ steps\.stage\.outputs\.target \}\}$'
         $yaml | Should-MatchString '(?m)^  stagingPath:$'
         $yaml | Should-MatchString '(?m)^  pageUrl:$'
     }
@@ -104,15 +112,25 @@ Describe 'actions/Publish/action.yaml' {
     }
 
     It 'installs the pinned Hugo in a step before the stage step' {
-        $yaml | Should-MatchString "(?ms)^    - name: Install Hugo\n      id: hugo\n      shell: pwsh\n      env:\n        INPUT_REPOSITORYROOT: \$\{\{ inputs\.repositoryRoot \}\}\n        INPUT_HUGOPATH: \$\{\{ inputs\.hugoPath \}\}\n        HUGO_VERSION: '0\.167\.0'\n        HUGO_SHA256: '2d012c4490248195e2db07e89ce7f76af8bead93233e930bdf3733c53acd3b23'\n      run: \|\n        \`$parameters = @\{\n          Phase          = 'Install'"
+        $yaml | Should-MatchString "(?ms)^    - name: Install Hugo\n      id: hugo\n      shell: pwsh\n      env:\n        INPUT_REPOSITORYROOT: \$\{\{ inputs\.repositoryRoot \}\}\n        INPUT_TARGET: \$\{\{ inputs\.target \}\}\n        INPUT_HUGOPATH: \$\{\{ inputs\.hugoPath \}\}\n        HUGO_VERSION: '0\.167\.0'\n        HUGO_SHA256: '2d012c4490248195e2db07e89ce7f76af8bead93233e930bdf3733c53acd3b23'\n      run: \|\n        \`$parameters = @\{\n          Phase          = 'Install'"
         $yaml.IndexOf('- name: Install Hugo') | Should-BeLessThan $yaml.IndexOf('- name: Stage the published files')
         $yaml | Should-MatchString '(?ms)id: stage\n.*?INPUT_HUGOPATH: \$\{\{ inputs\.hugoPath \}\}\n      run:'
     }
 
-    It 'uploads and deploys with the pinned Pages actions only when deploy is true' {
-        $yaml | Should-MatchString '(?ms)if: inputs\.deploy == ''true''\n      uses: actions/upload-pages-artifact@v5\n      with:\n        path: \$\{\{ steps\.stage\.outputs\.stagingPath \}\}'
-        $yaml | Should-MatchString '(?ms)id: deploy\n      if: inputs\.deploy == ''true''\n      uses: actions/deploy-pages@v5'
+    It 'uploads and deploys with the pinned Pages actions only when deploy is true and the target is pages' {
+        $yaml | Should-MatchString '(?ms)if: inputs\.deploy == ''true'' && steps\.stage\.outputs\.target == ''pages''\n      uses: actions/upload-pages-artifact@v5\n      with:\n        path: \$\{\{ steps\.stage\.outputs\.stagingPath \}\}'
+        $yaml | Should-MatchString '(?ms)id: deploy\n      if: inputs\.deploy == ''true'' && steps\.stage\.outputs\.target == ''pages''\n      uses: actions/deploy-pages@v5'
         $yaml | Should-MatchString "(?m)^      if: inputs\.deploy == 'true' && inputs\.skipCheck != 'true' && steps\.stage\.outputs\.private != 'true'$"
+    }
+
+    It 'pushes to the dist repository only when deploy is true and the target is dist-repo, with the token through env (#55)' {
+        $yaml | Should-MatchString "(?ms)- name: Push to the dist repository\n      id: push\n      if: inputs\.deploy == 'true' && steps\.stage\.outputs\.target == 'dist-repo'\n      shell: pwsh\n      env:\n.*?        INPUT_STAGINGPATH: \$\{\{ steps\.stage\.outputs\.stagingPath \}\}\n        INPUT_DISTTOKEN: \$\{\{ inputs\.distToken \}\}\n      run: \|\n        \`$parameters = @\{\n          Phase          = 'Push'"
+        $yaml.IndexOf('- name: Push to the dist repository') | Should-BeLessThan $yaml.IndexOf('- name: Check every published URL')
+        $yaml.IndexOf('- name: Push to the dist repository') | Should-BeGreaterThan $yaml.IndexOf('- name: Stage the published files')
+    }
+
+    It 'checks for the window of the input, else the one of the target' {
+        $yaml | Should-MatchString 'INPUT_CHECKWINDOWSECONDS: \$\{\{ inputs\.checkWindowSeconds \|\| steps\.stage\.outputs\.checkWindowSeconds \}\}'
     }
 
     It 'declares the output private from the stage step and skips the check on a private site' {
@@ -141,6 +159,12 @@ Describe 'template/.github/workflows/Publish.yaml' {
 
     It 'deploys to the github-pages environment with the page URL' {
         $workflow | Should-MatchString '(?ms)environment:\n      name: github-pages\n      url: \$\{\{ steps\.publish\.outputs\.pageUrl \}\}'
+    }
+
+    It 'passes the GHTOKENWORKFLOW secret to Publish for the dist-repo target only (#55)' {
+        $workflow | Should-MatchString '(?ms)- name: Read the settings\n        id: settings\n.*?publish\[''target''\] -ceq ''dist-repo''.*?\$name = ''GHTOKENWORKFLOW''.*?ghTokenWorkflowSecretName.*?secretName=\$name'
+        $workflow | Should-MatchString '(?ms)id: publish\n        uses: ALCops/rulebook-engine/actions/Publish@main\n        with:\n          distToken: \$\{\{ steps\.settings\.outputs\.secretName && secrets\[steps\.settings\.outputs\.secretName\] \|\| '''' \}\}'
+        $workflow.IndexOf('- name: Read the settings') | Should-BeGreaterThan $workflow.IndexOf('uses: ALCops/rulebook-engine/actions/Validate@main')
     }
 
     It 'validates before it publishes' {
@@ -236,8 +260,7 @@ Describe 'Publish.ps1 -Phase Stage' {
     }
 
     It 'warns and stages the plain index.html for a target that cannot serve HTML' {
-        Mock Resolve-RulebookPublishTarget { 'dist-repo' }
-        $run = Invoke-Entry @{ RepositoryRoot = (Copy-Template) }
+        $run = Invoke-Entry @{ RepositoryRoot = (Copy-Template -Dist -EmptyBaseUrl) }
         $run.Result.ExitCode | Should-Be 0
         @($run.Result.Annotations) | Should-BeCollection @("::warning title=Publish::site.enabled is true, but the publish target 'dist-repo' serves HTML as plain text: this run publishes the plain index.html.")
         Get-Content -LiteralPath (Join-Path $run.Result.StagingPath 'index.html') -Raw | Should-MatchString '<h2 id="al-project">'
@@ -315,11 +338,66 @@ Describe 'Publish.ps1 -Phase Stage' {
         Test-Path -LiteralPath $run.Result.StagingPath | Should-BeFalse
     }
 
-    It 'fails target dist-repo as not implemented' {
-        $run = Invoke-Entry @{ RepositoryRoot = (Copy-Template); Target = 'dist-repo' }
+    It 'stages dist-repo against the raw address of the dist repository without any API call (#55)' {
+        Mock Invoke-PagesPreflight { throw 'must not run' }
+        $outputFile = Join-Path $TestDrive 'dist-output.txt'
+        $env:GITHUB_OUTPUT = $outputFile
+        try {
+            # With and without deploy: the base URL comes from the settings, the Pages preflight never runs.
+            $dry = Invoke-Entry @{ RepositoryRoot = (Copy-Template -Dist -EmptyBaseUrl) }
+            $deploy = Invoke-Entry @{ RepositoryRoot = (Copy-Template -Dist -EmptyBaseUrl); Deploy = $true }
+        } finally {
+            $env:GITHUB_OUTPUT = $null
+        }
+        $raw = 'https://raw.githubusercontent.com/Contoso/rulebook-dist/main'
+        foreach ($run in $dry, $deploy) {
+            $run.Result.ExitCode | Should-Be 0
+            $run.Result.Target | Should-Be 'dist-repo'
+            $run.Result.BaseUrl | Should-Be $raw
+            $run.Result.Preflight | Should-BeNull
+            # The site is not built for a target that serves HTML as text (D31).
+            @($run.Result.Annotations) | Should-BeCollection @("::warning title=Publish::site.enabled is true, but the publish target 'dist-repo' serves HTML as plain text: this run publishes the plain index.html.")
+            @($run.Result.Manifest | Where-Object Kind -CEQ 'page').Count | Should-Be 0
+            $run.Lines | Should-ContainCollection @("Publish target: dist-repo (Contoso/rulebook-dist, branch main), base URL: $raw")
+            $run.Summary | Should-MatchString ([regex]::Escape("Base URL from the dist repository: ``$raw`` (baseUrl is empty)."))
+        }
+        $deploy.Summary | Should-MatchString 'Pushing to Contoso/rulebook-dist, branch main: '
+        Get-Content -LiteralPath (Join-Path $dry.Result.StagingPath 'skeletons' 'strict.ci.ruleset.json') -Raw | Should-MatchString ([regex]::Escape("$raw/rulesets/strict.ci.ruleset.json"))
+        $outputs = Get-Content -LiteralPath $outputFile -Raw
+        $outputs | Should-MatchString '(?m)^target=dist-repo$'
+        $outputs | Should-MatchString '(?m)^checkWindowSeconds=360$'
+        $outputs | Should-MatchString ('(?m)^pageUrl=' + [regex]::Escape("$raw/") + '$')
+        Should-Invoke Invoke-PagesPreflight -Times 0 -Exactly
+    }
+
+    It 'writes the target pages and the window 660 for the pages target' {
+        $outputFile = Join-Path $TestDrive 'pages-output.txt'
+        $env:GITHUB_OUTPUT = $outputFile
+        try {
+            $run = Invoke-Entry @{ RepositoryRoot = (Copy-Template -NoSite) }
+        } finally {
+            $env:GITHUB_OUTPUT = $null
+        }
+        $run.Result.ExitCode | Should-Be 0
+        $outputs = Get-Content -LiteralPath $outputFile -Raw
+        $outputs | Should-MatchString '(?m)^target=pages$'
+        $outputs | Should-MatchString '(?m)^checkWindowSeconds=660$'
+    }
+
+    It 'warns when a set baseUrl differs from the raw address of the dist repository' {
+        $run = Invoke-Entry @{ RepositoryRoot = (Copy-Template -Dist -NoSite) }
+        $run.Result.ExitCode | Should-Be 0
+        $run.Result.BaseUrl | Should-Be 'https://contoso.github.io/rulebook'
+        @($run.Result.Annotations) | Should-BeCollection @('::warning title=Publish::The dist repository Contoso/rulebook-dist is served at https://raw.githubusercontent.com/Contoso/rulebook-dist/main, but baseUrl is https://contoso.github.io/rulebook. The skeletons and the reachability check use baseUrl; leave baseUrl empty to use the raw address of the dist repository.')
+    }
+
+    It 'fails target with the settings file when the target input selects dist-repo without a dist repository' {
+        $root = Copy-Template
+        $run = Invoke-Entry @{ RepositoryRoot = $root; WorkspaceRoot = (Split-Path -Parent $root); Target = 'dist-repo' }
         $run.Result.ExitCode | Should-Be 1
         $run.Result.Failure | Should-Be 'target'
-        @($run.Result.Annotations | Where-Object { $_ -like "::error *::Publish target 'dist-repo' is not implemented yet; see https://github.com/ALCops/rulebook-engine/issues/55*" }).Count | Should-Be 1
+        $leaf = Split-Path -Leaf $root
+        @($run.Result.Annotations) | Should-BeCollection @("::error file=$leaf/.github/Rulebook-Settings.json,title=Publish::Publish target 'dist-repo' needs publish.repository (owner/name of the public dist repository) and publish.branch in .github/Rulebook-Settings.json.")
     }
 
     It 'reports a wrong target and an empty baseUrl together' {
@@ -509,6 +587,17 @@ Describe 'Publish.ps1 -Phase Install' {
         Should-Invoke Install-Hugo -Times 0 -Exactly
     }
 
+    It 'skips for the dist-repo target from the settings or the target input' {
+        Mock Install-Hugo { throw 'must not run' }
+        $fromSettings = Invoke-Entry @{ Phase = 'Install'; RepositoryRoot = (Copy-Template -Dist); HugoPath = 'hugo' }
+        $fromInput = Invoke-Entry @{ Phase = 'Install'; RepositoryRoot = (Copy-Template); HugoPath = 'hugo'; Target = 'dist-repo' }
+        foreach ($run in $fromSettings, $fromInput) {
+            $run.Result.ExitCode | Should-Be 0
+            $run.Lines | Should-ContainCollection @("Hugo is not installed: the publish target 'dist-repo' serves HTML as plain text, so Publish stages the plain index.html.")
+        }
+        Should-Invoke Install-Hugo -Times 0 -Exactly
+    }
+
     It 'skips when the hugoPath input names another Hugo' {
         Mock Install-Hugo { throw 'must not run' }
         $run = Invoke-Entry @{ Phase = 'Install'; RepositoryRoot = (Copy-Template); HugoPath = '/opt/hugo/hugo' }
@@ -544,6 +633,112 @@ Describe 'Publish.ps1 -Phase Install' {
         $run.Result.Failure | Should-Be 'site'
         @($run.Result.Annotations) | Should-BeCollection @('::error title=Publish::Installing Hugo 0.167.0 failed: SHA256 mismatch')
         Get-Content -LiteralPath $outputFile -Raw | Should-MatchString '(?m)^failure=site$'
+    }
+}
+
+Describe 'Publish.ps1 -Phase Push' -Skip:$gitMissing {
+    BeforeAll {
+        function New-EmptyBare {
+            $bare = Join-Path (Get-TestFolder) 'dist.git'
+            [void](New-Item -ItemType Directory -Path $bare -Force)
+            $null = Invoke-FixtureGit -Root $bare -Arguments @('init', '-q', '--bare')
+            return $bare
+        }
+
+        function Get-BareFile {
+            param([string]$Bare)
+            $files = @(Invoke-FixtureGit -Root $Bare -Arguments @('ls-tree', '-r', '--name-only', 'refs/heads/main') | ForEach-Object { [string]$_ })
+            [System.Array]::Sort($files, [System.StringComparer]::Ordinal)
+            return , $files
+        }
+    }
+
+    It 'pushes the staged folder in one commit, and the next run removes the files of a removed stage' {
+        $root = Copy-Template -Dist -EmptyBaseUrl -NoSite
+        $bare = New-EmptyBare
+        $stage = Invoke-Entry @{ RepositoryRoot = $root }
+        $stage.Result.ExitCode | Should-Be 0
+        $outputFile = Join-Path $TestDrive 'push-output.txt'
+        $env:GITHUB_OUTPUT = $outputFile
+        try {
+            $push = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = $stage.Result.StagingPath; DistRemoteUrl = $bare; Actor = 'octocat'; CommitSha = ('a' * 40) }
+        } finally {
+            $env:GITHUB_OUTPUT = $null
+        }
+        $push.Result.ExitCode | Should-Be 0
+        $push.Result.Push.Pushed | Should-BeTrue
+        $expected = @($stage.Result.Manifest | ForEach-Object Path)
+        [System.Array]::Sort($expected, [System.StringComparer]::Ordinal)
+        (Get-BareFile $bare) | Should-BeCollection $expected
+        (Get-BareFile $bare) | Should-ContainCollection @('rulesets/strict.vnext.ruleset.json', 'skeletons/strict.vnext.ruleset.json')
+        (Invoke-FixtureGit -Root $bare -Arguments @('log', '-1', '--format=%s', 'refs/heads/main')) | Should-Be 'Publish Contoso/Rulebook at aaaaaaaaaaaa'
+        $outputs = Get-Content -LiteralPath $outputFile -Raw
+        $outputs | Should-MatchString '(?m)^pushed=true$'
+        $outputs | Should-MatchString "(?m)^sha=$($push.Result.Push.Sha)$"
+        $push.Summary | Should-MatchString ('Pushed {0} to Contoso/rulebook-dist, branch main: {1} added, 0 changed, 0 removed\.' -f $push.Result.Push.Sha.Substring(0, 12), $expected.Count)
+
+        # The vNext stage leaves the settings: its endpoints and skeletons are no longer staged and leave the dist repository.
+        Edit-FixtureJson -Path (Join-Path $root '.github' 'Rulebook-Settings.json') -Script { $_.stages = @($_.stages | Where-Object name -CNE 'vNext') }
+        $again = Invoke-Entry @{ RepositoryRoot = $root }
+        $again.Result.ExitCode | Should-Be 0
+        $second = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = $again.Result.StagingPath; DistRemoteUrl = $bare }
+        $second.Result.ExitCode | Should-Be 0
+        @($second.Result.Push.Deleted) | Should-ContainCollection @('rulesets/strict.vnext.ruleset.json', 'skeletons/strict.vnext.ruleset.json')
+        @($second.Result.Push.Deleted).Count | Should-Be 8
+        (Get-BareFile $bare) | Should-NotContainCollection @('rulesets/strict.vnext.ruleset.json')
+        $second.Summary | Should-MatchString '(?m)^- `rulesets/strict\.vnext\.ruleset\.json`$'
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '2'
+
+        # Nothing changed: no commit.
+        $third = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = $again.Result.StagingPath; DistRemoteUrl = $bare }
+        $third.Result.ExitCode | Should-Be 0
+        $third.Result.Push.Pushed | Should-BeFalse
+        $third.Summary | Should-MatchString 'already holds the staged files: nothing to commit\.'
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '2'
+    }
+
+    It 'fails token without the secret, naming the secret of ghTokenWorkflowSecretName and the dist repository' {
+        $root = Copy-Template -Dist -NoSite
+        Edit-FixtureJson -Path (Join-Path $root '.github' 'Rulebook-Settings.json') -Script { $_.ghTokenWorkflowSecretName = 'RULEBOOK_TOKEN' }
+        $outputFile = Join-Path $TestDrive 'token-output.txt'
+        $env:GITHUB_OUTPUT = $outputFile
+        try {
+            $run = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = (Get-TestFolder) }
+        } finally {
+            $env:GITHUB_OUTPUT = $null
+        }
+        $run.Result.ExitCode | Should-Be 1
+        $run.Result.Failure | Should-Be 'token'
+        Get-Content -LiteralPath $outputFile -Raw | Should-MatchString '(?m)^failure=token$'
+        @($run.Result.Annotations).Count | Should-Be 1
+        $run.Result.Annotations[0] | Should-BeLikeString '::error title=Publish::The RULEBOOK_TOKEN secret is needed to push to the dist repository Contoso/rulebook-dist*GITHUB_TOKEN cannot push to another repository*ghtokenworkflow.md'
+    }
+
+    It 'fails token when the GitHub App value cannot be exchanged, asking for contents write on the dist repository' {
+        Mock Get-GitHubAccessToken { throw 'The GitHub App Iv1 has no installation on Contoso/rulebook-dist (HTTP 404: Not Found).' }
+        $run = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = (Copy-Template -Dist -NoSite); StagingPath = (Get-TestFolder); DistToken = '{"GitHubAppClientId":"Iv1","PrivateKey":"x"}' }
+        $run.Result.ExitCode | Should-Be 1
+        $run.Result.Failure | Should-Be 'token'
+        $run.Result.Annotations[0] | Should-BeLikeString '::error title=Publish::The GHTOKENWORKFLOW secret could not be used for the dist repository Contoso/rulebook-dist: The GitHub App Iv1 has no installation*'
+        Should-Invoke Get-GitHubAccessToken -Times 1 -Exactly -ParameterFilter { $Repository -eq 'Contoso/rulebook-dist' -and $Permissions['contents'] -eq 'write' -and @($Permissions.Keys).Count -eq 2 }
+    }
+
+    It 'fails push when the dist repository refuses the push' {
+        $root = Copy-Template -Dist -EmptyBaseUrl -NoSite
+        $bare = New-EmptyBare
+        Add-RejectPushHook -BarePath $bare -All
+        $stage = Invoke-Entry @{ RepositoryRoot = $root }
+        $run = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = $stage.Result.StagingPath; DistRemoteUrl = $bare }
+        $run.Result.ExitCode | Should-Be 1
+        $run.Result.Failure | Should-Be 'push'
+        $run.Result.Annotations[0] | Should-BeLikeString '::error title=Publish::git push main failed*every branch is protected*'
+    }
+
+    It 'fails error for the pages target' {
+        $run = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = (Copy-Template); StagingPath = (Get-TestFolder) }
+        $run.Result.ExitCode | Should-Be 1
+        $run.Result.Failure | Should-Be 'error'
+        $run.Result.Annotations[0] | Should-BeLikeString "::error title=Publish::-Phase Push is for publish target 'dist-repo', not 'pages'."
     }
 }
 

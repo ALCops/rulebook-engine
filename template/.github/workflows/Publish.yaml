@@ -40,6 +40,25 @@ jobs:
       - name: Validate
         uses: ALCops/rulebook-engine/actions/Validate@main
 
+      # publish.target dist-repo pushes to another repository with the token from the GHTOKENWORKFLOW secret (the name
+      # comes from ghTokenWorkflowSecretName); the pages target deploys with the workflow token and gets no secret.
+      - name: Read the settings
+        id: settings
+        shell: pwsh
+        run: |
+          $settings = Get-Content -LiteralPath .github/Rulebook-Settings.json -Raw | ConvertFrom-Json -AsHashtable
+          $name = ''
+          $publish = $settings['publish']
+          if ($publish -is [System.Collections.IDictionary] -and $publish['target'] -ceq 'dist-repo') {
+            $name = 'GHTOKENWORKFLOW'
+            if ($settings.Contains('ghTokenWorkflowSecretName') -and $settings['ghTokenWorkflowSecretName']) { $name = [string]$settings['ghTokenWorkflowSecretName'] }
+            if ($name -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*$' -or $name -imatch '^GITHUB_') { Write-Host "::error::ghTokenWorkflowSecretName '$name' is not a valid secret name"; exit 1 }
+          }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "secretName=$name"
+          Write-Host "Publish target: $(if ($publish -is [System.Collections.IDictionary]) { $publish['target'] }), secret: $(if ($name) { $name } else { 'none' })"
+
       - name: Publish
         id: publish
         uses: ALCops/rulebook-engine/actions/Publish@main
+        with:
+          distToken: ${{ steps.settings.outputs.secretName && secrets[steps.settings.outputs.secretName] || '' }}

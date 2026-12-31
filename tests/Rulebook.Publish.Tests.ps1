@@ -50,7 +50,7 @@ BeforeAll {
 
 AfterAll {
     Restore-EngineRefEnvironment -Saved $script:savedEngineRef
-    Remove-Module Rulebook.Publish, Rulebook.Site, Rulebook.Levels, Rulebook.Catalog, Rulebook.Generate, Rulebook.Common -ErrorAction SilentlyContinue
+    Remove-Module Rulebook.Publish, Rulebook.Site, Rulebook.Levels, Rulebook.Catalog, Rulebook.Generate, Rulebook.GitHub, Rulebook.Common -ErrorAction SilentlyContinue
 }
 
 Describe 'New-RulebookPublishStage on template/' {
@@ -393,8 +393,12 @@ Describe 'Resolve-RulebookPublishTarget' {
         Resolve-RulebookPublishTarget -Settings @{} | Should-Be 'pages'
     }
 
+    It 'returns dist-repo from the settings or the override (#55)' {
+        Resolve-RulebookPublishTarget -Settings @{ publish = @{ target = 'dist-repo' } } | Should-Be 'dist-repo'
+        Resolve-RulebookPublishTarget -Settings @{ publish = @{ target = 'pages' } } -Override 'dist-repo' | Should-Be 'dist-repo'
+    }
+
     It 'fails <Target> as not implemented with issue <Issue>' -ForEach @(
-        @{ Target = 'dist-repo'; Issue = 55 }
         @{ Target = 'azure-blob'; Issue = 56 }
         @{ Target = 'gist'; Issue = 57 }
     ) {
@@ -402,7 +406,163 @@ Describe 'Resolve-RulebookPublishTarget' {
     }
 
     It 'fails an unknown target' {
-        { Resolve-RulebookPublishTarget -Settings @{} -Override 'ftp' } | Should-Throw -ExceptionMessage "*Unknown publish target 'ftp'*"
+        { Resolve-RulebookPublishTarget -Settings @{} -Override 'ftp' } | Should-Throw -ExceptionMessage "*Unknown publish target 'ftp'*pages and dist-repo are implemented*"
+    }
+}
+
+Describe 'Get-RulebookDistTarget' {
+    It 'gives the raw address and the remote of the dist repository' {
+        $dist = Get-RulebookDistTarget -Settings @{ publish = @{ target = 'dist-repo'; repository = 'Contoso/rulebook-dist'; branch = 'main' } }
+        $dist.Repository | Should-Be 'Contoso/rulebook-dist'
+        $dist.Branch | Should-Be 'main'
+        $dist.BaseUrl | Should-Be 'https://raw.githubusercontent.com/Contoso/rulebook-dist/main'
+        $dist.RemoteUrl | Should-Be 'https://github.com/Contoso/rulebook-dist.git'
+    }
+
+    It 'builds the remote from -ServerUrl and keeps a branch with a slash' {
+        $dist = Get-RulebookDistTarget -Settings @{ publish = @{ repository = 'contoso/dist'; branch = 'release/v1' } } -ServerUrl 'https://github.example.com/'
+        $dist.RemoteUrl | Should-Be 'https://github.example.com/contoso/dist.git'
+        $dist.BaseUrl | Should-Be 'https://raw.githubusercontent.com/contoso/dist/release/v1'
+    }
+
+    It 'fails settings without <Missing>' -ForEach @(
+        @{ Missing = 'repository'; Publish = @{ target = 'dist-repo'; branch = 'main' } }
+        @{ Missing = 'branch'; Publish = @{ target = 'dist-repo'; repository = 'contoso/dist' } }
+    ) {
+        { Get-RulebookDistTarget -Settings @{ publish = $Publish } } | Should-Throw -ExceptionMessage "*'dist-repo' needs publish.repository*and publish.branch*"
+    }
+
+    It 'fails a repository that is not owner/name' {
+        { Get-RulebookDistTarget -Settings @{ publish = @{ repository = 'dist'; branch = 'main' } } } | Should-Throw -ExceptionMessage '*must be owner/name*'
+    }
+
+    It 'fails a branch that cannot be part of the raw URL: <Branch>' -ForEach @(
+        @{ Branch = 'a b' }
+        @{ Branch = 'a#b' }
+        @{ Branch = 'main/' }
+        @{ Branch = 'a/../b' }
+    ) {
+        { Get-RulebookDistTarget -Settings @{ publish = @{ repository = 'contoso/dist'; branch = $Branch } } } | Should-Throw -ExceptionMessage "*publish.branch '$Branch'*cannot be part of the raw URL*"
+    }
+}
+
+Describe 'Get-RulebookPublishCheckWindow' {
+    It 'waits <Seconds> s for <Target>' -ForEach @(
+        @{ Target = 'pages'; Seconds = 660 }
+        @{ Target = 'dist-repo'; Seconds = 360 }
+    ) {
+        Get-RulebookPublishCheckWindow -Target $Target | Should-Be $Seconds
+    }
+}
+
+Describe 'Publish-RulebookDistRepository' -Skip:($null -eq (Get-Command git -ErrorAction SilentlyContinue)) {
+    BeforeAll {
+        function New-Staging {
+            # A staging folder with the given relative paths and texts.
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
+            param([System.Collections.IDictionary]$Files)
+            $folder = Get-TestFolder
+            foreach ($path in $Files.Keys) {
+                $file = Join-Path $folder $path
+                [void](New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force)
+                [System.IO.File]::WriteAllText($file, $Files[$path], $script:utf8)
+            }
+            return $folder
+        }
+
+        function New-EmptyBare {
+            $bare = Join-Path (Get-TestFolder) 'dist.git'
+            [void](New-Item -ItemType Directory -Path $bare -Force)
+            $null = Invoke-FixtureGit -Root $bare -Arguments @('init', '-q', '--bare')
+            return $bare
+        }
+
+        function Get-BareFile {
+            # The files of refs/heads/<Branch> of the bare repository, sorted ordinally.
+            param([string]$Bare, [string]$Branch = 'main')
+            $files = @(Invoke-FixtureGit -Root $Bare -Arguments @('ls-tree', '-r', '--name-only', "refs/heads/$Branch") | ForEach-Object { [string]$_ })
+            [System.Array]::Sort($files, [System.StringComparer]::Ordinal)
+            return , $files
+        }
+
+        function Invoke-DistPush {
+            param([string]$Staging, [string]$Bare, [string]$Message = 'Publish', [string]$Token, [string]$WorkPath = (Get-TestFolder))
+            Publish-RulebookDistRepository -StagingPath $Staging -RemoteUrl $Bare -Branch 'main' -WorkPath $WorkPath -Message $Message -Token $Token -Actor 'octocat'
+        }
+    }
+
+    It 'creates the branch of an empty repository with the staged files in one commit' {
+        $bare = New-EmptyBare
+        $staging = New-Staging @{ 'index.html' = '<html></html>'; 'rulesets/strict.ruleset.json' = '{"a":1}'; 'skeletons/strict.default.ruleset.json' = '{"b":2}' }
+        $result = Invoke-DistPush -Staging $staging -Bare $bare -Message 'Publish Contoso/Rulebook at abc'
+        $result.Pushed | Should-BeTrue
+        $result.Reason | Should-Be 'pushed'
+        $result.Created | Should-BeTrue
+        $result.BaseSha | Should-BeNull
+        $result.Added | Should-BeCollection @('index.html', 'rulesets/strict.ruleset.json', 'skeletons/strict.default.ruleset.json')
+        (Get-BareFile $bare) | Should-BeCollection @('index.html', 'rulesets/strict.ruleset.json', 'skeletons/strict.default.ruleset.json')
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-parse', 'refs/heads/main')) | Should-Be $result.Sha
+        (Invoke-FixtureGit -Root $bare -Arguments @('log', '-1', '--format=%s|%an|%ae', 'refs/heads/main')) | Should-Be 'Publish Contoso/Rulebook at abc|octocat|octocat@users.noreply.github.com'
+        (Invoke-FixtureGit -Root $bare -Arguments @('show', 'refs/heads/main:rulesets/strict.ruleset.json')) | Should-Be '{"a":1}'
+    }
+
+    It 'removes a file that is no longer staged and changes a changed one in the next commit' {
+        $bare = New-EmptyBare
+        $first = Invoke-DistPush -Staging (New-Staging @{ 'index.html' = 'one'; 'rulesets/strict.ruleset.json' = 'a'; 'rulesets/strict.vnext.ruleset.json' = 'v' }) -Bare $bare
+        $second = Invoke-DistPush -Staging (New-Staging @{ 'index.html' = 'two'; 'rulesets/strict.ruleset.json' = 'a' }) -Bare $bare
+        $second.Pushed | Should-BeTrue
+        $second.Created | Should-BeFalse
+        $second.BaseSha | Should-Be $first.Sha
+        $second.Deleted | Should-BeCollection @('rulesets/strict.vnext.ruleset.json')
+        $second.Modified | Should-BeCollection @('index.html')
+        @($second.Added).Count | Should-Be 0
+        (Get-BareFile $bare) | Should-BeCollection @('index.html', 'rulesets/strict.ruleset.json')
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-parse', "$($second.Sha)~1")) | Should-Be $first.Sha
+    }
+
+    It 'replaces content it did not write, a README and a .gitattributes included' {
+        $source = New-Staging @{ 'README.md' = 'hand-written'; '.gitattributes' = '* text=auto'; 'old/file.txt' = 'x' }
+        $bare = New-BareFixtureRepo -Source $source -Destination (Join-Path (Get-TestFolder) 'dist.git')
+        $result = Invoke-DistPush -Staging (New-Staging @{ 'index.html' = "line`r`nend" }) -Bare $bare
+        $result.Deleted | Should-BeCollection @('.gitattributes', 'README.md', 'old/file.txt')
+        (Get-BareFile $bare) | Should-BeCollection @('index.html')
+        # Byte for byte: core.autocrlf false in the work folder keeps the CRLF of the staged file.
+        $blob = Invoke-FixtureGit -Root $bare -Arguments @('cat-file', '-s', 'refs/heads/main:index.html')
+        $blob | Should-Be '9'
+    }
+
+    It 'commits nothing when the dist repository holds the staged files already' {
+        $bare = New-EmptyBare
+        $files = @{ 'index.html' = 'same'; 'rulesets/strict.ruleset.json' = 'a' }
+        $first = Invoke-DistPush -Staging (New-Staging $files) -Bare $bare
+        $again = Invoke-DistPush -Staging (New-Staging $files) -Bare $bare
+        $again.Pushed | Should-BeFalse
+        $again.Reason | Should-Be 'no-changes'
+        $again.Sha | Should-Be $first.Sha
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '1'
+    }
+
+    It 'throws with the git output when the push is refused, and never overwrites' {
+        $bare = New-EmptyBare
+        $first = Invoke-DistPush -Staging (New-Staging @{ 'a.json' = '1' }) -Bare $bare
+        Add-RejectPushHook -BarePath $bare
+        { Invoke-DistPush -Staging (New-Staging @{ 'a.json' = '2' }) -Bare $bare } | Should-Throw -ExceptionMessage '*git push main failed*main is protected*'
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-parse', 'refs/heads/main')) | Should-Be $first.Sha
+    }
+
+    It 'keeps the token out of the git config of the work folder' {
+        $bare = New-EmptyBare
+        $work = Get-TestFolder
+        $null = Invoke-DistPush -Staging (New-Staging @{ 'a.json' = '1' }) -Bare $bare -Token 'ghs_secret_token' -WorkPath $work
+        Get-Content -LiteralPath (Join-Path $work '.git' 'config') -Raw | Should-NotMatchString 'ghs_secret_token'
+    }
+
+    It 'refuses a staging folder that does not exist and a work folder that exists' {
+        $bare = New-EmptyBare
+        { Invoke-DistPush -Staging (Join-Path $TestDrive 'no-stage') -Bare $bare } | Should-Throw -ExceptionMessage '*staging folder does not exist*'
+        $work = Get-TestFolder
+        [void](New-Item -ItemType Directory -Path $work)
+        { Invoke-DistPush -Staging (New-Staging @{ 'a' = '1' }) -Bare $bare -WorkPath $work } | Should-Throw -ExceptionMessage '*work folder exists already*'
     }
 }
 
