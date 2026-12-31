@@ -245,17 +245,26 @@ Describe 'C5 settings' {
     }
 
     It 'warns about publish.target gist and publish.gistId with the removal date and runs every other check (D62)' {
+        # The real registry text with Expired pinned to false, so the case does not turn red on the clock after the date.
+        Mock -ModuleName Rulebook.Validate Get-RulebookDeprecation {
+            # Run in the scope of Rulebook.Common, where this mock (in Rulebook.Validate's scope) does not apply.
+            $common = Get-Module -All -Name Rulebook.Common | Select-Object -First 1
+            $entry = & $common { param($Name) Get-RulebookDeprecation -Id $Name -Today ([datetime]'2027-01-15') } $Id
+            $entry.Expired = $false
+            $entry
+        }
         $root = Copy-Fixture
         Edit-SettingsFile -Root $root -Script { $_.publish = [ordered]@{ target = 'gist'; gistId = '0123456789abcdef0123456789abcdef' } }
         $findings = @(Test-Rulebook -RepositoryRoot $root)
         (Get-FindingText $findings) | Should-BeCollection @('C5 warning .github/Rulebook-Settings.json -', 'C5 warning .github/Rulebook-Settings.json -')
         @($findings.Message) | Should-BeCollection @(
             "publish.target 'gist' is deprecated; use publish.target 'pages' or 'dist-repo'. After 2027-06-30 it is an error."
-            'publish.gistId is deprecated; remove it, no publish target reads it. After 2027-06-30 it is an error.'
+            "publish.gistId is deprecated; set publish.target to 'pages' or 'dist-repo' first, then remove publish.gistId. After 2027-06-30 it is an error."
         )
     }
 
     It 'warns about a gistId that another target ignores' {
+        Mock -ModuleName Rulebook.Validate Get-RulebookDeprecation { [pscustomobject]@{ Id = $Id; Message = "$Id warning"; Expired = $false } }
         $root = Copy-Fixture
         Edit-SettingsFile -Root $root -Script { $_.publish = [ordered]@{ target = 'pages'; gistId = 'abc' } }
         (Get-FindingText (Test-Rulebook -RepositoryRoot $root)) | Should-BeCollection @('C5 warning .github/Rulebook-Settings.json -')

@@ -31,7 +31,7 @@ $script:SchemaOptions = $null    # one Json.Schema.EvaluationOptions: OutputForm
 # the last day it is a warning (UTC) and the decision. The first release after the date removes the form and its entry.
 $script:Deprecations = @(
     [pscustomobject]@{ Id = 'publish-target-gist'; Old = "publish.target 'gist'"; Instruction = "use publish.target 'pages' or 'dist-repo'"; Date = '2027-06-30'; Decision = 'D62' }
-    [pscustomobject]@{ Id = 'publish-gist-id'; Old = 'publish.gistId'; Instruction = 'remove it, no publish target reads it'; Date = '2027-06-30'; Decision = 'D62' }
+    [pscustomobject]@{ Id = 'publish-gist-id'; Old = 'publish.gistId'; Instruction = "set publish.target to 'pages' or 'dist-repo' first, then remove publish.gistId"; Date = '2027-06-30'; Decision = 'D62' }
 )
 
 #region Internal helpers

@@ -140,7 +140,7 @@ function Resolve-RulebookPublishTarget {
     if ($script:DroppedTargets.Contains($target)) {
         throw "Publish target '$target' is not implemented and is deprecated; see $($script:DroppedTargets[$target]). Use publish.target 'pages' or 'dist-repo' in $($script:SettingsPath)."
     }
-    throw "Unknown publish target '$target'; allowed are pages, dist-repo, azure-blob and gist (pages and dist-repo are implemented)."
+    throw "Unknown publish target '$target'; allowed are pages, dist-repo, azure-blob and the deprecated gist (pages and dist-repo are implemented)."
 }
 
 function Get-RulebookPublishCheckWindow {
