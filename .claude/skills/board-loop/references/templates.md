@@ -15,7 +15,7 @@ Repositories: <owner/repo, ...>
 |---|---|---|---|---|
 | #<n> | <title> | in progress | | started <hh:mm>; repos: <engine, alcops.dev> |
 
-[Outcome becomes `merged`, `parked -> #<q>` or `skipped (<reason>)`; an item that still says `in progress` when a tick starts is resumed by the resume rule of SKILL.md step 1.]
+[Outcome becomes `merged`, `parked -> #<q>`, `waiting <pr url>` (the pull request is left for the maintainer) or `skipped (<reason>)`; an item that still says `in progress` when a tick starts is resumed by the resume rule of SKILL.md step 1.]
 
 ## Filed
 
@@ -36,7 +36,7 @@ Repositories: <owner/repo, ...>
 <signature>
 ```
 
-At the end, two lines are appended:
+At the end, two lines are inserted above the signature:
 
 ```markdown
 Ended: <yyyy-mm-ddThh:mm:ssZ>
