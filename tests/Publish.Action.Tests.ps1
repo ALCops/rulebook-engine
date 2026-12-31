@@ -20,7 +20,6 @@ BeforeAll {
     $env:GITHUB_STEP_SUMMARY = $null
     $env:INPUT_TOKEN = $null
     $env:INPUT_DISTTOKEN = $null
-    $script:gitMissing = $null -eq (Get-Command git -ErrorAction SilentlyContinue)
 
     function Get-TestFolder {
         return Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
@@ -638,7 +637,7 @@ Describe 'Publish.ps1 -Phase Install' {
     }
 }
 
-Describe 'Publish.ps1 -Phase Push' -Skip:$gitMissing {
+Describe 'Publish.ps1 -Phase Push' -Skip:($null -eq (Get-Command git -ErrorAction SilentlyContinue)) {
     BeforeAll {
         function New-EmptyBare {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
@@ -715,7 +714,7 @@ Describe 'Publish.ps1 -Phase Push' -Skip:$gitMissing {
         $run.Result.Failure | Should-Be 'token'
         Get-Content -LiteralPath $outputFile -Raw | Should-MatchString '(?m)^failure=token$'
         @($run.Result.Annotations).Count | Should-Be 1
-        $run.Result.Annotations[0] | Should-BeLikeString '::error title=Publish::The RULEBOOK_TOKEN secret is needed to push to the dist repository Contoso/rulebook-dist*GITHUB_TOKEN cannot push to another repository*ghtokenworkflow.md'
+        $run.Result.Annotations[0] | Should-BeLikeString '::error title=Publish::The RULEBOOK_TOKEN secret is needed to push to the dist repository Contoso/rulebook-dist*GITHUB_TOKEN cannot push to another repository*run Update Rulebook System Files first*ghtokenworkflow.md'
     }
 
     It 'fails token when the GitHub App value cannot be exchanged, asking for contents write on the dist repository' {
@@ -736,6 +735,23 @@ Describe 'Publish.ps1 -Phase Push' -Skip:$gitMissing {
         $run.Result.ExitCode | Should-Be 1
         $run.Result.Failure | Should-Be 'push'
         $run.Result.Annotations[0] | Should-BeLikeString '::error title=Publish::git push main failed*every branch is protected*'
+    }
+
+    It 'fails target before any git call when the dist repository is the rulebook repository itself' {
+        Mock Publish-RulebookDistRepository { throw 'must not run' }
+        Mock Get-GitHubAccessToken { throw 'must not run' }
+        $root = Copy-Template -Dist -NoSite
+        $stage = Invoke-Entry @{ RepositoryRoot = $root; Repository = 'contoso/RULEBOOK-dist' }
+        $stage.Result.ExitCode | Should-Be 1
+        $stage.Result.Failure | Should-Be 'target'
+        $push = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = (Get-TestFolder); Repository = 'contoso/RULEBOOK-dist'; DistToken = 'ghp_x' }
+        $push.Result.ExitCode | Should-Be 1
+        $push.Result.Failure | Should-Be 'target'
+        foreach ($run in $stage, $push) {
+            @($run.Result.Annotations | Where-Object { $_ -like '::error *::publish.repository in .github/Rulebook-Settings.json is this rulebook repository (Contoso/rulebook-dist)*separate public repository*' }).Count | Should-Be 1
+        }
+        Should-Invoke Publish-RulebookDistRepository -Times 0 -Exactly
+        Should-Invoke Get-GitHubAccessToken -Times 0 -Exactly
     }
 
     It 'fails error for the pages target' {

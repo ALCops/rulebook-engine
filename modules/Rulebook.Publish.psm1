@@ -158,18 +158,22 @@ function Get-RulebookDistTarget {
     https://raw.githubusercontent.com/<repository>/<branch>, the address the endpoints are served from; RemoteUrl is
     <ServerUrl>/<repository>.git. Throws when a field is missing or the repository is not owner/name (the settings
     schema requires both for dist-repo, but the target input can select dist-repo on settings that name another
-    target), and when the branch cannot be part of the raw URL (a space, '?', '#', a quote, a backslash or a '.' or
-    '..' segment).
+    target), when the branch cannot be part of the raw URL (a space, '?', '#', a quote, a backslash or a '.' or
+    '..' segment), and when the repository is -SourceRepository (the rulebook repository itself, compared
+    case-insensitively): the push replaces the whole branch, so it would overwrite the rulebook with the staged files.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param([Parameter(Mandatory)][AllowNull()]$Settings, [string]$ServerUrl = 'https://github.com')
+    param([Parameter(Mandatory)][AllowNull()]$Settings, [string]$ServerUrl = 'https://github.com', [AllowNull()][AllowEmptyString()][string]$SourceRepository)
     $repository = [string](Get-SettingValue $Settings 'publish', 'repository')
     $branch = [string](Get-SettingValue $Settings 'publish', 'branch')
     if ([string]::IsNullOrEmpty($repository) -or [string]::IsNullOrEmpty($branch)) {
         throw "Publish target 'dist-repo' needs publish.repository (owner/name of the public dist repository) and publish.branch in $($script:SettingsPath)."
     }
     if ($repository -cnotmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z') { throw "publish.repository in $($script:SettingsPath) must be owner/name: '$repository'." }
+    if (-not [string]::IsNullOrEmpty($SourceRepository) -and [string]::Equals($repository, $SourceRepository.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "publish.repository in $($script:SettingsPath) is this rulebook repository ($repository). The dist-repo target replaces the whole content of the dist repository's branch, so it must be a separate public repository; create one and name it there."
+    }
     $baseUrl = "$($script:RawHost)/$repository/$branch"
     if ($baseUrl -cnotmatch $script:BaseUrlPattern) {
         throw "publish.branch '$branch' in $($script:SettingsPath) cannot be part of the raw URL $baseUrl (no spaces, '?', '#', quotes, backslashes, '.' or '..' segments, or a trailing slash)."

@@ -113,7 +113,7 @@ The job summary lists every URL with its result, HTTP status, attempts and secon
 |---|---|
 | `stagingPath` | The staging folder (`$RUNNER_TEMP/rulebook-publish`). |
 | `failure` | Empty on success; otherwise why the install, stage or push step failed: `target`, `baseUrl-empty`, `baseUrl-invalid`, `preflight`, `stage`, `site` (Hugo missing, its install or the build failed; the annotation carries the last 20 lines of Hugo's output), `token` or `push` (`dist-repo`, section 8) or `error`. |
-| `pageUrl` | The site URL from `deploy-pages`, or `<baseUrl>/` when nothing was deployed to Pages. |
+| `pageUrl` | The site URL from `deploy-pages`, or `<baseUrl>/` when nothing was deployed to Pages; `<baseUrl>/index.html` for `dist-repo` (section 8). |
 | `target` | The target the stage step resolved, `pages` or `dist-repo`; it selects the deploy steps or the push step. Empty when the stage step failed. |
 | `private` | `'true'` when the preflight found a private Pages site (`public: false`), which skips the check; `'false'` otherwise (also in a dry run). Empty when the stage step failed. |
 
@@ -191,8 +191,8 @@ Side observation: VS Code shows the JSON schema warning "Array has too few items
 
 | Failure | Cause | Message (shortened) |
 |---|---|---|
-| `target` | The `target` input selects `dist-repo` on settings without `publish.repository` or `publish.branch`, or the branch cannot be part of the raw URL. | `Publish target 'dist-repo' needs publish.repository (owner/name of the public dist repository) and publish.branch in .github/Rulebook-Settings.json.` |
-| `token` | No secret value, or a GitHub App value that cannot be exchanged on the dist repository (not installed there). | `The GHTOKENWORKFLOW secret is needed to push to the dist repository <owner>/<dist>: a GitHub App installed on it, or a personal access token, with Contents read and write. GITHUB_TOKEN cannot push to another repository.` |
+| `target` | The `target` input selects `dist-repo` on settings without `publish.repository` or `publish.branch`, the branch cannot be part of the raw URL, or `publish.repository` is the rulebook repository itself (compared case-insensitively with `GITHUB_REPOSITORY`; checked by the stage step and again before any git call of the push step), which the push would overwrite. | `Publish target 'dist-repo' needs publish.repository (owner/name of the public dist repository) and publish.branch in .github/Rulebook-Settings.json.` |
+| `token` | No secret value, or a GitHub App value that cannot be exchanged on the dist repository (not installed there). | `The GHTOKENWORKFLOW secret is needed to push to the dist repository <owner>/<dist>: a GitHub App installed on it, or a personal access token, with Contents read and write. GITHUB_TOKEN cannot push to another repository. If the secret is set, run Update Rulebook System Files first, ...` (a `Publish.yaml` from before `dist-repo` passes no `distToken`). |
 | `push` | A git call failed: the token cannot write, the repository does not exist, branch protection refused the push, or someone pushed in between. | `git push <branch> failed: <git output>`, then "Check that the GHTOKENWORKFLOW token can write to <owner>/<dist>". |
 
 A private dist repository makes every raw URL `404` for the compiler; the check then fails with `missing` after the window.

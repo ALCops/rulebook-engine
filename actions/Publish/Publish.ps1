@@ -178,7 +178,7 @@ if ($Phase -eq 'Stage') {
         }
         if (-not $failed -and $resolvedTarget -ceq 'dist-repo') {
             try {
-                $dist = Get-RulebookDistTarget -Settings $settings -ServerUrl $ServerUrl
+                $dist = Get-RulebookDistTarget -Settings $settings -ServerUrl $ServerUrl -SourceRepository $Repository
             } catch {
                 Add-Annotation -Context $ctx -File $settingsFile -Message $_.Exception.Message
                 Add-Failure -Context $ctx -Kind 'target'
@@ -350,14 +350,20 @@ if ($Phase -eq 'Push') {
         if ($name -cmatch '^[A-Za-z_][A-Za-z0-9_]*$' -and $name -inotmatch '^GITHUB_') { $secretName = $name }
         $resolvedTarget = Resolve-RulebookPublishTarget -Settings $settings -Override $Target
         if ($resolvedTarget -cne 'dist-repo') { throw "-Phase Push is for publish target 'dist-repo', not '$resolvedTarget'." }
-        $dist = Get-RulebookDistTarget -Settings $settings -ServerUrl $ServerUrl
+        # Before any git call: the dist repository must not be the rulebook repository itself.
+        try {
+            $dist = Get-RulebookDistTarget -Settings $settings -ServerUrl $ServerUrl -SourceRepository $Repository
+        } catch {
+            Add-Failure -Context $ctx -Kind 'target'
+            throw
+        }
         $remoteUrl = if ([string]::IsNullOrEmpty($DistRemoteUrl)) { $dist.RemoteUrl } else { $DistRemoteUrl }
         # The token: a local remote (the suite's bare repository) needs none; GitHub does.
         $access = $null
         $isLocal = $remoteUrl -notmatch '^https?://'
         if ([string]::IsNullOrWhiteSpace($DistToken) -and -not $isLocal) {
             Add-Failure -Context $ctx -Kind 'token'
-            throw "The $secretName secret is needed to push to the dist repository $($dist.Repository): a GitHub App installed on it, or a personal access token, with Contents read and write. GITHUB_TOKEN cannot push to another repository. Read $docsUrl"
+            throw "The $secretName secret is needed to push to the dist repository $($dist.Repository): a GitHub App installed on it, or a personal access token, with Contents read and write. GITHUB_TOKEN cannot push to another repository. If the secret is set, run Update Rulebook System Files first, so that .github/workflows/Publish.yaml passes it to Publish. Read $docsUrl"
         }
         if (-not [string]::IsNullOrWhiteSpace($DistToken)) {
             try {

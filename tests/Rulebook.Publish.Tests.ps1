@@ -432,6 +432,11 @@ Describe 'Get-RulebookDistTarget' {
         { Get-RulebookDistTarget -Settings @{ publish = $Publish } } | Should-Throw -ExceptionMessage "*'dist-repo' needs publish.repository*and publish.branch*"
     }
 
+    It 'fails the rulebook repository itself as the dist repository, case-insensitively' {
+        { Get-RulebookDistTarget -Settings @{ publish = @{ repository = 'Contoso/Rulebook'; branch = 'main' } } -SourceRepository 'contoso/rulebook' } | Should-Throw -ExceptionMessage '*is this rulebook repository (Contoso/Rulebook)*separate public repository*'
+        (Get-RulebookDistTarget -Settings @{ publish = @{ repository = 'Contoso/rulebook-dist'; branch = 'main' } } -SourceRepository 'Contoso/Rulebook').Repository | Should-Be 'Contoso/rulebook-dist'
+    }
+
     It 'fails a repository that is not owner/name' {
         { Get-RulebookDistTarget -Settings @{ publish = @{ repository = 'dist'; branch = 'main' } } } | Should-Throw -ExceptionMessage '*must be owner/name*'
     }
