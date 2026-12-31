@@ -753,3 +753,99 @@ Describe 'Sync-GeneratedFolder' {
         [System.IO.File]::ReadAllText((Join-Path $folder 'changed.md')) | Should-Be "before`n"
     }
 }
+
+Describe 'Template workflow action tags (#50)' {
+    # Dependabot updates the action tags under .github/workflows/ and, through a second entry of its directories list,
+    # under template/.github/workflows/ (CONTRIBUTING section 4). This guard proves the two sets stay equal: every
+    # third-party action a template workflow uses has the same ref as in the engine's own workflows. The engine's own
+    # actions (ALCops/rulebook-engine/actions/<Name>@main, rewritten by the deploy, D53) and local ./ paths are not
+    # third-party and are left out.
+    BeforeAll {
+        function Get-WorkflowActionRef {
+            # One entry (File, Action, Ref) per third-party uses: line in the *.yml and *.yaml files of a folder.
+            param([string]$Folder)
+            foreach ($file in @(Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Name -match '\.ya?ml$' } | Sort-Object Name)) {
+                foreach ($line in [System.IO.File]::ReadAllLines($file.FullName)) {
+                    if ($line -notmatch '^\s*(?:-\s+)?uses:\s*[''"]?([^\s''"#]+)') { continue }
+                    $reference = $Matches[1]
+                    if ($reference.StartsWith('./') -or $reference.StartsWith('docker://')) { continue }
+                    if ($reference.StartsWith('ALCops/rulebook-engine/', [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                    $at = $reference.LastIndexOf('@')
+                    if ($at -lt 1) {
+                        [pscustomobject]@{ File = $file.Name; Action = $reference; Ref = '' }
+                    } else {
+                        [pscustomobject]@{ File = $file.Name; Action = $reference.Substring(0, $at); Ref = $reference.Substring($at + 1) }
+                    }
+                }
+            }
+        }
+
+        function Compare-WorkflowActionRef {
+            # A finding per template reference that has no ref, no counterpart in the engine workflows, a counterpart
+            # at several refs, or a different ref than its counterpart.
+            param([object[]]$Template, [object[]]$Engine)
+            foreach ($entry in $Template) {
+                $refs = @($Engine | Where-Object { $_.Action -eq $entry.Action } | ForEach-Object Ref | Sort-Object -Unique)
+                if ([string]::IsNullOrEmpty($entry.Ref)) {
+                    '{0}: {1} has no ref' -f $entry.File, $entry.Action
+                } elseif ($refs.Count -eq 0) {
+                    '{0}: {1}@{2} has no counterpart in .github/workflows/' -f $entry.File, $entry.Action, $entry.Ref
+                } elseif ($refs.Count -gt 1) {
+                    '{0}: {1} is used at several refs in .github/workflows/ ({2})' -f $entry.File, $entry.Action, ($refs -join ', ')
+                } elseif ($refs[0] -cne $entry.Ref) {
+                    '{0}: {1}@{2} differs from @{3} in .github/workflows/' -f $entry.File, $entry.Action, $entry.Ref, $refs[0]
+                }
+            }
+        }
+
+        function Write-WorkflowFolder {
+            # A folder with one workflow file per name, the value the file's text.
+            param([hashtable]$Files)
+            $folder = Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            foreach ($name in $Files.Keys) { [System.IO.File]::WriteAllText((Join-Path $folder $name), $Files[$name]) }
+            return $folder
+        }
+
+        $script:engineWorkflows = Join-Path $repoRoot '.github' 'workflows'
+        $script:templateWorkflows = Join-Path $templateDir '.github' 'workflows'
+    }
+
+    It 'gives every third-party action under template/.github/workflows/ the ref of the engine workflows' {
+        $template = @(Get-WorkflowActionRef -Folder $templateWorkflows)
+        $template.Count | Should-BeGreaterThan 0
+        @(Compare-WorkflowActionRef -Template $template -Engine @(Get-WorkflowActionRef -Folder $engineWorkflows)) | Should-BeCollection @()
+    }
+
+    It 'reports a stale tag, a missing counterpart and a missing ref, and leaves the engine actions and local paths out' {
+        $engine = Write-WorkflowFolder @{
+            'ci.yml' = "steps:`n  - uses: actions/checkout@v7`n  - uses: ./actions/Validate`n  - uses: actions/upload-artifact@v7 # pinned`n"
+        }
+        $template = Write-WorkflowFolder @{
+            'A.yaml' = "steps:`n      - name: Checkout`n        uses: actions/checkout@v6`n      - uses: ALCops/rulebook-engine/actions/Validate@main`n"
+            'B.yml'  = "steps:`n  - uses: 'actions/upload-artifact@v7'`n  - uses: actions/cache@v4`n  - uses: actions/setup-node`n"
+            'c.txt'  = "uses: actions/other@v1`n"
+        }
+        $found = @(Compare-WorkflowActionRef -Template @(Get-WorkflowActionRef -Folder $template) -Engine @(Get-WorkflowActionRef -Folder $engine))
+        $found | Should-BeCollection @(
+            'A.yaml: actions/checkout@v6 differs from @v7 in .github/workflows/'
+            'B.yml: actions/cache@v4 has no counterpart in .github/workflows/'
+            'B.yml: actions/setup-node has no ref'
+        )
+    }
+
+    It 'reports a counterpart used at several refs' {
+        $engine = Write-WorkflowFolder @{ 'a.yml' = "  - uses: actions/checkout@v6`n"; 'b.yml' = "  - uses: actions/checkout@v7`n" }
+        $template = Write-WorkflowFolder @{ 'T.yaml' = "  - uses: actions/checkout@v7`n" }
+        @(Compare-WorkflowActionRef -Template @(Get-WorkflowActionRef -Folder $template) -Engine @(Get-WorkflowActionRef -Folder $engine)) |
+            Should-BeCollection @('T.yaml: actions/checkout is used at several refs in .github/workflows/ (v6, v7)')
+    }
+
+    It 'has Dependabot scan template/.github/workflows/ next to the root, and leave the engine''s own actions alone' {
+        $config = [System.IO.File]::ReadAllText((Join-Path $repoRoot '.github' 'dependabot.yml'))
+        $config | Should-MatchString '(?m)^  - package-ecosystem: "github-actions"$'
+        $config | Should-MatchString '(?ms)^    directories:\n      - "/"\n      - "/template/\.github/workflows"\n'
+        $config | Should-MatchString '(?m)^      - dependency-name: "ALCops/rulebook-engine\*"$'
+        $config | Should-NotMatchString '(?m)^    directory:'
+    }
+}
