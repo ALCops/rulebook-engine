@@ -392,7 +392,7 @@ No `.github/ISSUE_TEMPLATE/config.yml` ships: blank issues stay enabled (the Git
 
 `template/.github/workflows/ApplyRulebookChange.yaml`:
 
-> **Status:** ships with WP15 ([#17](https://github.com/ALCops/rulebook-engine/issues/17)), byte for byte as below (`tests/Rulebook.Template.Tests.ps1` pins the two together); the update overwrites it like every shipped workflow, and the deploy rewrites `@main` to the floating `@v1` on a release (D53). The action is `actions/ApplyChangeSet`; its gate, comments, inputs, outputs and failure kinds are [reference/change-mechanics.md](reference/change-mechanics.md) sections 13 to 15.
+> **Status:** ships with WP15 ([#17](https://github.com/ALCops/rulebook-engine/issues/17)), byte for byte as below except for the tags of third-party actions such as `actions/checkout`, which Dependabot moves only in the workflow file (`tests/Rulebook.Template.Tests.ps1` pins the two together and ignores those tags, [#50](https://github.com/ALCops/rulebook-engine/issues/50)); the update overwrites it like every shipped workflow, and the deploy rewrites `@main` to the floating `@v1` on a release (D53). The action is `actions/ApplyChangeSet`; its gate, comments, inputs, outputs and failure kinds are [reference/change-mechanics.md](reference/change-mechanics.md) sections 13 to 15.
 
 ```yaml
 name: Apply Rulebook Change
