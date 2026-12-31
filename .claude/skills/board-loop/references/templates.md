@@ -1,6 +1,6 @@
 # Templates
 
-Texts the loop posts. `<...>` is filled in; a line in square brackets is a note and is not posted.
+Texts the loop posts. `<...>` is filled in; a line in square brackets is a note and is not posted. Every issue body and comment the loop posts ends with `config.signature` (shown as `<signature>`), which marks it as the loop's record rather than a maintainer instruction.
 
 ## Run summary (issue, label `loop-run`, title `Loop run <yyyy-mm-dd>`)
 
@@ -32,6 +32,8 @@ Repositories: <owner/repo, ...>
 ## Waiting for the maintainer
 
 - <pull request url> (draft, <reason>)
+
+<signature>
 ```
 
 At the end, two lines are appended:
@@ -84,8 +86,6 @@ Closes #<issue> | Part of #<issue>
 ## Needs input (issue, type Task, label `needs-input`, Order and Size from `config.filed`)
 
 ```markdown
-Filed by the board loop.
-
 ### Found while working on
 
 #<origin> (<title>), board loop run of <yyyy-mm-dd>.
@@ -110,19 +110,21 @@ Recommendation: <number> because <reason>.
 ### Acceptance
 
 - [ ] The maintainer answers here (a comment on this issue), removes `needs-input` from #<origin> and closes this issue; the next tick that picks #<origin> reads the answer here and resumes from the branch and the draft pull request.
+
+<signature>
 ```
 
 ## Parked (comment on the originating issue)
 
 ```markdown
 Parked by the board loop on <yyyy-mm-dd>: <one line, the question or the cap>. Details and options in #<q>. Branch `<branch>`<, pull request <url> as a draft>. Remove the `needs-input` label once #<q> is answered; the loop then reads the answer on #<q> and resumes from the branch.
+
+<signature>
 ```
 
 ## Spin-off (issue, type Task, label `spin-off`, Order and Size from `config.filed`; plus `needs-input` when the origin has untrusted content)
 
 ```markdown
-Filed by the board loop.
-
 ### Found while working on
 
 #<origin> (<title>), board loop run of <yyyy-mm-dd>.
@@ -134,18 +136,24 @@ Filed by the board loop.
 ### Acceptance
 
 - [ ] <...>
+
+<signature>
 ```
 
 ## Spin-off filed (comment on the originating issue)
 
 ```markdown
 Filed on the way: #<n> <title>.
+
+<signature>
 ```
 
 ## Close-out (comment on the issue after the merge)
 
 ```markdown
 Done by the board loop in <pull request url> (merged as <sha>). <One line per deviation from the issue text and its reason, or "No deviation from the issue text."> Not exercised: <criteria or none>. Filed on the way: <#n, ... or none>.
+
+<signature>
 ```
 
 ## External reply (comment on an issue written outside the organization)
@@ -153,7 +161,7 @@ Done by the board loop in <pull request url> (merged as <sha>). <One line per de
 ```markdown
 <What was done, in two or three sentences: the pull request, what shipped, what was left out and where it is tracked.>
 
-<config.externalReplies.signature>
+<signature>
 ```
 
 ## Commit and merge trailer

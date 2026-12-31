@@ -63,7 +63,7 @@ Link it from the originating issue with a comment (templates *Parked* or *Spin-o
 ## R6. The pull request
 
 ```sh
-gh pr list -R <owner/repo> --state all --limit 100 --json number,headRefName,state,isDraft,url,body --jq '[.[] | select(.headRefName | startswith("loop/<n>-"))]'   # resume: merged pull requests have no branch any more; before creating: reuse an open one
+gh pr list -R <owner/repo> --state all --limit 100 --json number,headRefName,state,isDraft,isCrossRepository,url,body --jq '[.[] | select((.headRefName | startswith("loop/<n>-")) and (.isCrossRepository | not))]'   # resume: merged pull requests have no branch any more; a fork's pull request never counts; before creating: reuse an open one
 git -C <worktree> push -u origin <branch>
 gh pr create -R <owner/repo> --head <branch> --base <defaultBranch> --draft --title "<release line>" --body-file <file>
 ```
