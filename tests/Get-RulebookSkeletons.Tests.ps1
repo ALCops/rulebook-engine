@@ -159,6 +159,18 @@ Describe 'Get-RulebookSkeletons.ps1' {
         $run.Result[0].Bytes | Should-Be $body.Length
     }
 
+    It 'writes a skeleton without rules, as the engine publishes it, and one with the empty rules array of older sites (#65)' {
+        $current = ConvertFrom-Json -InputObject $utf8.GetString((Get-StagedContent 'skeletons/strict.ci.ruleset.json')) -AsHashtable
+        $current.Contains('rules') | Should-BeFalse
+        $older = "{ `"name`": `"Rulebook Strict / default`", `"includedRuleSets`": [ { `"action`": `"Default`", `"path`": `"$baseUrl/rulesets/strict.ruleset.json`" } ], `"rules`": [] }`n"
+        $script:siteResponses["$baseUrl/skeletons/strict.default.ruleset.json"] = $utf8.GetBytes($older)
+        $folder = Get-TestFolder
+        $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder }
+        $run.Result.Count | Should-Be 3
+        Test-SameContent ([System.IO.File]::ReadAllBytes((Join-Path $folder 'ci.ruleset.json'))) (Get-StagedContent 'skeletons/strict.ci.ruleset.json') | Should-BeTrue
+        [System.IO.File]::ReadAllText((Join-Path $folder 'default.ruleset.json')) | Should-Be $older
+    }
+
     It 'warns when the site was published with another baseUrl and still writes the files' {
         $folder = Get-TestFolder
         $local = 'http://127.0.0.1:8787'

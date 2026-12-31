@@ -177,6 +177,13 @@ Describe 'C3 includes and generalAction' {
         @(Test-Rulebook -RepositoryRoot $root | Where-Object Rule -In 'C1', 'C3').Count | Should-Be 0
     }
 
+    It 'accepts a skeleton without rules and one with an empty rules array (#65)' {
+        $root = Copy-Fixture
+        Write-FixtureText -Path (Join-Path $root 'skeletons' 'strict.ci.ruleset.json') -Text '{ "name": "Rulebook Strict / CI", "includedRuleSets": [ { "action": "Default", "path": "{BASEURL}/rulesets/strict.ci.ruleset.json" } ] }'
+        Write-FixtureText -Path (Join-Path $root 'skeletons' 'strict.default.ruleset.json') -Text '{ "name": "Rulebook Strict / default", "includedRuleSets": [ { "action": "Default", "path": "{BASEURL}/rulesets/strict.ruleset.json" } ], "rules": [] }'
+        @(Test-Rulebook -RepositoryRoot $root | Where-Object Rule -In 'C1', 'C2', 'C3', 'C4').Count | Should-Be 0
+    }
+
     It 'reports a skeleton with two includes' {
         $root = Copy-Fixture
         Write-FixtureText -Path (Join-Path $root 'skeletons' 'strict.ci.ruleset.json') -Text @'

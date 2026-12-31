@@ -375,6 +375,14 @@ Describe 'New-RulebookSkeleton' {
         $json['includedRuleSets'][0]['action'] | Should-Be 'Default'
     }
 
+    It 'writes no rules property, so the AL extension schema has no empty array to warn about (#65)' {
+        foreach ($name in $skeletonNames) {
+            $json = Get-Content -LiteralPath (Join-Path $skeletonOut $name) -Raw | ConvertFrom-Json -AsHashtable
+            $json.Contains('rules') | Should-BeFalse -Because $name
+            @($json.Keys) | Should-BeCollection @('name', 'description', 'includedRuleSets')
+        }
+    }
+
     It 'writes skeletons that pass the skeleton profile and carry no $schema' {
         foreach ($name in $skeletonNames) {
             $path = Join-Path $skeletonOut $name
