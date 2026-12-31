@@ -246,6 +246,9 @@ if ($Phase -eq 'Stage') {
                 Add-Failure -Context $ctx -Kind 'stage'
                 throw
             }
+            # raw.githubusercontent.com serves no file for a folder URL (<baseUrl>/ answers 404), so the index is
+            # requested and announced by its file name.
+            if ($dist) { foreach ($entry in $manifest | Where-Object Kind -CEQ 'index') { $entry.Url = "$resolvedBaseUrl/index.html" } }
             $manifestParent = Split-Path -Parent $ManifestPath
             if (-not (Test-Path -LiteralPath $manifestParent)) { [void](New-Item -ItemType Directory -Path $manifestParent -Force) }
             Write-Host ('Staged {0} endpoints, {1} skeletons, rulebook.json, catalog/diagnostics.json and index.html in {2}' -f @($manifest | Where-Object Kind -CEQ 'endpoint').Count, @($manifest | Where-Object Kind -CEQ 'skeleton').Count, $StagingPath)
@@ -310,7 +313,7 @@ if ($Phase -eq 'Stage') {
         [void]$summary.AppendLine('| Kind | URL |').AppendLine('|---|---|')
         foreach ($entry in $manifest) { [void]$summary.AppendLine(('| {0} | {1} |' -f $entry.Kind, $entry.Url)) }
         [void]$summary.AppendLine()
-        Write-ActionOutput -Outputs ([ordered]@{ stagingPath = $StagingPath; manifestPath = $ManifestPath; pageUrl = "$resolvedBaseUrl/"; private = $(if ($private) { 'true' } else { 'false' }); target = $resolvedTarget; checkWindowSeconds = [string](Get-RulebookPublishCheckWindow -Target $resolvedTarget) })
+        Write-ActionOutput -Outputs ([ordered]@{ stagingPath = $StagingPath; manifestPath = $ManifestPath; pageUrl = $(if ($dist) { "$resolvedBaseUrl/index.html" } else { "$resolvedBaseUrl/" }); private = $(if ($private) { 'true' } else { 'false' }); target = $resolvedTarget; checkWindowSeconds = [string](Get-RulebookPublishCheckWindow -Target $resolvedTarget) })
     }
     $summaryText = $summary.ToString().Replace("`r`n", "`n")
     Write-Text -Path $SummaryPath -Text $summaryText

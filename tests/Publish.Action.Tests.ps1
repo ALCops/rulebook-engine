@@ -366,7 +366,9 @@ Describe 'Publish.ps1 -Phase Stage' {
         $outputs = Get-Content -LiteralPath $outputFile -Raw
         $outputs | Should-MatchString '(?m)^target=dist-repo$'
         $outputs | Should-MatchString '(?m)^checkWindowSeconds=360$'
-        $outputs | Should-MatchString ('(?m)^pageUrl=' + [regex]::Escape("$raw/") + '$')
+        # The raw host serves no folder URL, so the index is checked and announced as index.html.
+        $outputs | Should-MatchString ('(?m)^pageUrl=' + [regex]::Escape("$raw/index.html") + '$')
+        @($dry.Result.Manifest | Where-Object Kind -CEQ 'index' | ForEach-Object Url) | Should-BeCollection @("$raw/index.html")
         Should-Invoke Invoke-PagesPreflight -Times 0 -Exactly
     }
 
@@ -639,6 +641,8 @@ Describe 'Publish.ps1 -Phase Install' {
 Describe 'Publish.ps1 -Phase Push' -Skip:$gitMissing {
     BeforeAll {
         function New-EmptyBare {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
+            param()
             $bare = Join-Path (Get-TestFolder) 'dist.git'
             [void](New-Item -ItemType Directory -Path $bare -Force)
             $null = Invoke-FixtureGit -Root $bare -Arguments @('init', '-q', '--bare')

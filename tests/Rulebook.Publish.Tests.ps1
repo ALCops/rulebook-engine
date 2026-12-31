@@ -471,6 +471,8 @@ Describe 'Publish-RulebookDistRepository' -Skip:($null -eq (Get-Command git -Err
         }
 
         function New-EmptyBare {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
+            param()
             $bare = Join-Path (Get-TestFolder) 'dist.git'
             [void](New-Item -ItemType Directory -Path $bare -Force)
             $null = Invoke-FixtureGit -Root $bare -Arguments @('init', '-q', '--bare')
@@ -977,7 +979,7 @@ Describe 'Get-PagesPreflightResult' {
     It 'maps <Name>' -ForEach @(
         @{ Name = 'a branch-built site'; Status = 200; Body = '{"build_type":"legacy","html_url":"https://contoso.github.io/rulebook/"}'; Message = "*build_type 'legacy'*Source to 'GitHub Actions'*https://github.com/Contoso/Rulebook/settings/pages*" }
         @{ Name = 'no site (404)'; Status = 404; Body = '{"message":"Not Found","status":"404"}'; Message = "*not enabled*Source 'GitHub Actions'*must be public*Pages creation*never creates*" }
-        @{ Name = 'the plan gate'; Status = 422; Body = '{"message":"Your current plan does not support GitHub Pages for this repository.","status":"422"}'; Message = '*Make the repository public*upgrade*issues/55*' }
+        @{ Name = 'the plan gate'; Status = 422; Body = '{"message":"Your current plan does not support GitHub Pages for this repository.","status":"422"}'; Message = '*Make the repository public*upgrade*publish.target dist-repo.' }
         @{ Name = 'the organization policy'; Status = 422; Body = '{"message":"GitHub organization administrators disabled Pages creation.","status":"422"}'; Message = '*organization administrator*Member privileges > Pages creation*' }
         @{ Name = 'an exhausted rate limit (message)'; Status = 403; Body = '{"message":"API rate limit exceeded for installation.","status":"403"}'; Message = '*rate limit is exhausted*again later*' }
         @{ Name = 'a secondary rate limit (429)'; Status = 429; Body = '{"message":"You have exceeded a secondary rate limit."}'; Message = '*rate limit is exhausted*' }
