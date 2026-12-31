@@ -38,7 +38,7 @@ At the end, two lines are appended:
 
 ```markdown
 Ended: <yyyy-mm-ddThh:mm:ssZ>
-Reason: <no pickable item | run cap | CI on <repo> red | merge refused: <url> | dry run>; merged <a>, parked <b>, filed <c>
+Reason: <no pickable item | run cap | CI on <repo> red | merge refused: <url> | waiting for the maintainer>; merged <a>, parked <b>, filed <c>
 ```
 
 ## Pull request body
@@ -54,7 +54,9 @@ Reason: <no pickable item | run cap | CI on <repo> red | merge refused: <url> | 
 
 ## Review
 
-Automated code review (<reviewer model>, `code-review` at effort <effort>): <k> round(s)<, targeted pass>. Round 1: <m> must-fix, <s> should-fix, fixed <...>. Round 2: ... Open: none | <finding and the evidence it is not a defect>.
+Automated code review (<reviewer model>, `code-review` at effort <effort>). Round 1: <m> must-fix, <s> should-fix; fixed <...>. Round 2: ... Targeted pass: ... Open: none | <finding and the evidence it is not a defect>.
+
+[Written after every round (recipe R7), one line per round, so a resumed tick reads where the review stands; the last line says `Open: none` once the rounds ended without a must-fix.]
 
 ## Not exercised
 
@@ -95,13 +97,13 @@ Recommendation: <number> because <reason>.
 
 ### Acceptance
 
-- [ ] The maintainer answers here, removes `needs-input` from #<origin> and closes this issue; the loop then resumes #<origin> from its branch.
+- [ ] The maintainer answers here (a comment on this issue), removes `needs-input` from #<origin> and closes this issue; the next tick that picks #<origin> reads the answer here and resumes from the branch and the draft pull request.
 ```
 
 ## Parked (comment on the originating issue)
 
 ```markdown
-Parked by the board loop on <yyyy-mm-dd>: <one line, the question or the cap>. Details and options in #<q>. Branch `<branch>`<, pull request <url> as a draft>. Remove the `needs-input` label once #<q> is answered; the loop then resumes from the branch.
+Parked by the board loop on <yyyy-mm-dd>: <one line, the question or the cap>. Details and options in #<q>. Branch `<branch>`<, pull request <url> as a draft>. Remove the `needs-input` label once #<q> is answered; the loop then reads the answer on #<q> and resumes from the branch.
 ```
 
 ## Spin-off (issue, type Task, label `spin-off`, Order and Size from `config.filed`)

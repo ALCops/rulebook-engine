@@ -6,8 +6,10 @@ Every id and name comes from `config.json` (`$P` = `project.id`, `$ST` = `projec
 
 ```sh
 gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body,createdAt \
-  --jq '[.[] | select(.body | test("^Ended:"; "m") | not)] | sort_by(.createdAt) | reverse | .[0] | {number, title, started: (.body | capture("Started: (?<t>[^\\n]+)").t)}'
+  --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t)}'
 ```
+
+No output means no current run. (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
 
 Create one: `gh api repos/$R/issues -f title="Loop run <yyyy-mm-dd>" -F body=@<file> -f 'labels[]=loop-run'` (the body from the *Run summary* template; no board placement).
 
@@ -17,15 +19,15 @@ Create one: `gh api repos/$R/issues -f title="Loop run <yyyy-mm-dd>" -F body=@<f
 gh project item-list <project.number> --owner <organization> --format json --limit 500
 ```
 
-Each item has `status`, `order` (absent when unset), `size`, `labels`, `title`, `content.number`, `content.repository`, `content.type`, `content.url`. The issue's own state, labels and `createdAt` come from `gh issue view <n> -R $R --json state,labels,createdAt,author,body,comments`; `gh issue list -R $R --state open --limit 500 --json number,labels,createdAt` gives them for all open issues in one call. Sub-issues: `gh api repos/$R/issues/<n>/sub_issues`; the parent: `gh api repos/$R/issues/<n> --jq .parent`.
+Each item has `id`, `status`, `order` (absent when unset), `size`, `labels`, `title`, `content.number`, `content.repository`, `content.type`, `content.url`. The issue's own state, labels, `createdAt`, `author_association` and sub-issue counts come from `gh api repos/$R/issues/<n> --jq '{state, labels: [.labels[].name], created_at, author_association, parent_issue_url, sub_issues_summary}'`; `gh issue list -R $R --state open --limit 500 --json number,labels,createdAt` gives state, labels and dates for all open issues in one call. Comments with their trust: `gh api repos/$R/issues/<n>/comments --jq '.[] | {user: .user.login, author_association, body}'`. Sub-issues: `gh api repos/$R/issues/<n>/sub_issues`; the parent is the `parent_issue_url` field of the issue (`.parent` is always null).
 
 ## R2. CI on the default branch
 
 ```sh
-gh run list -R <owner/repo> --workflow <ciWorkflow> --branch <defaultBranch> --limit 1 --json status,conclusion,headSha
+gh run list -R <owner/repo> --workflow <ciWorkflow> --branch <defaultBranch> --limit 3 --json databaseId,status,conclusion,headSha,createdAt
 ```
 
-Green means `completed` and `success`. A repository without `ciWorkflow` (null) has no gate.
+A run that is `queued` or `in_progress` is waited for: `gh run watch <databaseId> -R <owner/repo> --exit-status` in the background (up to 30 minutes). The gate is the newest `completed` run: green means `success`. A repository without `ciWorkflow` (null) has no gate.
 
 ## R3. Board status of an item
 
@@ -51,7 +53,7 @@ gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
 `gh issue create` cannot set the issue type; use the REST call:
 
 ```sh
-gh api repos/$R/issues -f title="<title>" -F body=@<file> -f type=<issues.taskType> -f 'labels[]=<spin-off | needs-input>' --jq '[.number,.html_url]|@tsv'
+gh api repos/$R/issues -f title="<title>" -F body=@<file> -f type=<issues.taskType> -f 'labels[]=<spin-off | needs-input>' -f 'labels[]=<labels.size of filed.size>' --jq '[.number,.id,.html_url]|@tsv'
 item=$(gh project item-add <project.number> --owner <org> --url <url> --format json --jq .id)
 # then R3: status Todo, size filed.size, order filed.order
 ```
@@ -61,6 +63,7 @@ Link it from the originating issue with a comment (templates *Parked* or *Spin-o
 ## R6. The pull request
 
 ```sh
+gh pr list -R <owner/repo> --head <branch> --state all --json number,state,isDraft,url,body   # before creating: reuse an open one
 git -C <worktree> push -u origin <branch>
 gh pr create -R <owner/repo> --head <branch> --base <defaultBranch> --draft --title "<release line>" --body-file <file>
 ```
@@ -74,7 +77,7 @@ The title reads as a release line (CONTRIBUTING section 7 of the engine). The re
 ```sh
 gh api -X PATCH repos/<owner/repo>/pulls/<n> -F body=@<file>
 gh pr ready <n> -R <owner/repo>            # and: gh pr ready --undo <n>
-gh pr checks <n> -R <owner/repo> --watch --fail-fast    # run in the background; the harness notifies on exit
+gh pr checks <n> -R <owner/repo> --watch --fail-fast    # run in the background; the harness notifies on exit; "no checks reported" on a repository without ciWorkflow is green
 ```
 
 ## R8. Squash-merge
@@ -98,10 +101,13 @@ gh pr merge <n> -R <owner/repo> --squash --subject '<title> (#<n>)' --body $body
 ```sh
 gh issue comment <n> -R $R --body-file <file>
 gh issue edit <n> -R $R --add-label <label>      # --remove-label
-gh issue close <n> -R $R --reason "not planned"   # only when a Clarifications comment says so
+gh issue close <n> -R $R --reason "not planned"   # only when a trusted Clarifications comment says so
+gh api repos/$R/issues/<n> --jq .author_association   # OWNER, MEMBER, CONTRIBUTOR, NONE: trust per config.trustedAuthors
 ```
 
 ## R10. Live-run repository
+
+Run `gh repo create --clone` from inside the scratch folder: it clones into the current directory.
 
 ```sh
 gh repo create <owner>/<name> --template <liveRuns.template> --public --clone
