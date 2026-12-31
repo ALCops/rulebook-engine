@@ -637,7 +637,8 @@ function Get-RulebookFileClass {
     settings: .github/Rulebook-Settings.json. generated: rulesets/*.ruleset.json and skeletons/*.ruleset.json (both
     regenerated on every update). For a path -TemplatePaths contains (shipped): overwrite for
     .github/workflows/*.yml|yaml (kind workflow), .github/*.copy.md (release-notes), .github/ISSUE_TEMPLATE/*,
-    base/*.ruleset.json (level), base/twins.json, stages/*.json (stage), skeletons/README.md; customizable for
+    base/*.ruleset.json (level), base/twins.json, stages/*.json (stage), skeletons/README.md, the root .gitattributes
+    and .editorconfig (repository-config, #107); customizable for
     site/** except site/data/** (kind site; overwrite when site.updateMode is 'overwrite', D35) and for docs/**
     (kind docs; overwrite when docs.updateMode is 'overwrite', D50). Everything else is org-owned: a path the
     template does not ship, or one outside these patterns (README.md, overrides.json, the quarantine files,
@@ -664,6 +665,7 @@ function Get-RulebookFileClass {
             '^base/[^/]+\.ruleset\.json$' { return & $result 'overwrite' 'level' }
             '^stages/[^/]+\.json$' { return & $result 'overwrite' 'stage' }
             '^skeletons/README\.md$' { return & $result 'overwrite' 'readme' }
+            '^\.(gitattributes|editorconfig)$' { return & $result 'overwrite' 'repository-config' }
             '^site/data/' { return & $result 'org-owned' 'org' }
             '^site/' {
                 if ([string](Get-SettingValue $Settings 'site', 'updateMode') -ceq 'overwrite') { return & $result 'overwrite' 'site' }

@@ -550,9 +550,28 @@ Describe 'Shipped template content' {
         @($atDefault) | Should-BeCollection @()
     }
 
+    It 'ships .gitattributes and .editorconfig at its root: LF for every text file, the binary types, no BOM (#107)' {
+        # The update owns both (overwrite, kind repository-config); the deploy no longer keeps them from ALCops/rulebook.
+        $attributes = [System.IO.File]::ReadAllBytes((Join-Path $templateDir '.gitattributes'))
+        $editor = [System.IO.File]::ReadAllBytes((Join-Path $templateDir '.editorconfig'))
+        foreach ($bytes in $attributes, $editor) {
+            $bytes[0] | Should-NotBe ([byte]0xEF) -Because 'no BOM'
+            $bytes[-1] | Should-Be ([byte]10) -Because 'a trailing LF'
+        }
+        $text = [System.Text.Encoding]::UTF8.GetString($attributes)
+        $text | Should-MatchString '^\* text=auto eol=lf\n'
+        foreach ($extension in 'png', 'jpg', 'gif', 'ico', 'pdf', 'nupkg') { $text | Should-MatchString "(?m)^\*\.$extension +binary$" }
+        $config = [System.Text.Encoding]::UTF8.GetString($editor)
+        $config | Should-MatchString '(?m)^root = true$'
+        $config | Should-MatchString '(?m)^end_of_line = lf$'
+        # The engine's own .gitattributes says the same, so the template/ subtree of the engine checks out as before.
+        [System.IO.File]::ReadAllText((Join-Path $repoRoot '.gitattributes')).Replace("`r`n", "`n") | Should-Be $text
+    }
+
     It 'has no carriage return in any text file under template/' {
-        # The binary types of .gitattributes (the PNGs of docs/images/) are left out; the list mirrors .gitattributes.
-        $binary = @('.png', '.jpg', '.gif', '.ico', '.pdf', '.nupkg')
+        # The binary types of template/.gitattributes (the PNGs of docs/images/) are left out.
+        $binary = @([System.IO.File]::ReadAllLines((Join-Path $templateDir '.gitattributes')) | Where-Object { $_ -match '^\*(\.\w+)\s+binary$' } | ForEach-Object { $Matches[1] })
+        $binary | Should-ContainCollection @('.png')
         $withCr = foreach ($file in Get-ChildItem -LiteralPath $templateDir -Recurse -File -Force | Where-Object { $binary -notcontains $_.Extension.ToLowerInvariant() }) {
             if ([System.Array]::IndexOf([System.IO.File]::ReadAllBytes($file.FullName), [byte]13) -ge 0) { $file.FullName }
         }
@@ -605,6 +624,8 @@ Describe 'Build-Template.ps1' {
     BeforeAll {
         $script:wrapper = Join-Path $repoRoot 'tools' 'rulebook' 'Build-Template.ps1'
         $script:handWritten = @(
+            '.editorconfig'
+            '.gitattributes'
             '.github/ISSUE_TEMPLATE/rulebook-change.yml'
             '.github/Rulebook-Settings.json'
             '.github/workflows/ApplyRulebookChange.yaml'
@@ -637,7 +658,7 @@ Describe 'Build-Template.ps1' {
         @(& $wrapper -WhatIf 6>$null) | Should-BeCollection @()
     }
 
-    It 'regenerates template/ and the level pages byte for byte from the 14 hand-written files, docs/ and site/' {
+    It 'regenerates template/ and the level pages byte for byte from the 16 hand-written files, docs/ and site/' {
         $scratch = Get-TestFolder
         # Outside $scratch: a page under it would break the hash comparison with template/.
         $pages = Get-TestFolder
