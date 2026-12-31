@@ -1,8 +1,9 @@
 #requires -Version 7.4
 # Rulebook.Publish: stages what an organization publishes (the levels x stages endpoints of rulesets/, the skeletons
 # with {BASEURL} rendered, rulebook.json, catalog/diagnostics.json, a plain index.html that the dashboard site replaces
-# when it is built), explains a missing or misconfigured GitHub Pages site, and checks after the deploy that every
-# published URL serves the staged bytes. Publish is a gate and
+# when it is built), explains a missing or misconfigured GitHub Pages site, pushes the staged folder to the dist
+# repository of the dist-repo target in one commit, and checks after the deploy that every published URL serves the
+# staged bytes. Publish is a gate and
 # never commits (D42): the staging refuses endpoints that differ from what Rulebook.Generate produces.
 # Contract: docs/ARCHITECTURE.md sections 7.2 and 9. Setup per target: docs/reference/publish-targets.md.
 
@@ -11,6 +12,7 @@ Import-Module (Join-Path $PSScriptRoot 'Rulebook.Common.psd1')
 Import-Module (Join-Path $PSScriptRoot 'Rulebook.Generate.psd1')
 Import-Module (Join-Path $PSScriptRoot 'Rulebook.Catalog.psd1')
 Import-Module (Join-Path $PSScriptRoot 'Rulebook.Site.psd1')
+Import-Module (Join-Path $PSScriptRoot 'Rulebook.GitHub.psd1')
 
 $script:SettingsPath = '.github/Rulebook-Settings.json'
 $script:CatalogPath = 'catalog/diagnostics.json'
@@ -23,14 +25,19 @@ $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 # of baseUrl says the same.
 $script:BaseUrlPattern = '^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?(/(?!\.\.?(/|\z))[^\s/?#"\\\u0000-\u001F]+)*\z'
 $script:Placeholder = '{BASEURL}'
+# How long the reachability check waits per target: GitHub Pages serves with max-age=600, raw.githubusercontent.com
+# with max-age=300 (spike a); one minute on top of each.
+$script:CheckWindowSeconds = @{ 'pages' = 660; 'dist-repo' = 360 }
+$script:RawHost = 'https://raw.githubusercontent.com'
 # The init script the index page tells AL projects to download and the user page it links; both URLs are built at call
 # time from the engine ref (D52, D53): v1 when Publish runs at @v1, main for the canary and in engine CI; the user page
 # is on the template ref that engine ref maps to (main for v1, preview for main).
 $script:SkeletonScriptName = 'Get-RulebookSkeletons.ps1'
 $script:AlProjectDocsPage = 'al-project.md'
-# The targets of the settings schema that WP05 does not implement, with their backlog issues.
+# The targets Publish implements; the dist-repo target is #55.
+$script:ImplementedTargets = @('pages', 'dist-repo')
+# The targets of the settings schema that are not implemented yet, with their backlog issues.
 $script:PendingTargets = [ordered]@{
-    'dist-repo'  = 'https://github.com/ALCops/rulebook-engine/issues/55'
     'azure-blob' = 'https://github.com/ALCops/rulebook-engine/issues/56'
     'gist'       = 'https://github.com/ALCops/rulebook-engine/issues/57'
 }
@@ -114,19 +121,64 @@ function Test-TimeoutError {
 function Resolve-RulebookPublishTarget {
     <#
     .SYNOPSIS
-    The publish target: -Override when set, else settings.publish.target, else pages. Throws for a target that is
-    not implemented yet, with its backlog issue.
+    The publish target: -Override when set, else settings.publish.target, else pages. Returns pages or dist-repo;
+    throws for a target that is not implemented yet, with its backlog issue.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][AllowNull()]$Settings, [AllowNull()][AllowEmptyString()][string]$Override)
     $target = if (-not [string]::IsNullOrWhiteSpace($Override)) { $Override.Trim() } else { [string](Get-SettingValue $Settings 'publish', 'target') }
     if ([string]::IsNullOrEmpty($target)) { $target = 'pages' }
-    if ($target -ceq 'pages') { return $target }
+    if ($target -cin $script:ImplementedTargets) { return $target }
     if ($script:PendingTargets.Contains($target)) {
         throw "Publish target '$target' is not implemented yet; see $($script:PendingTargets[$target]). Use publish.target 'pages' in $($script:SettingsPath) until then."
     }
-    throw "Unknown publish target '$target'; allowed are pages, dist-repo, azure-blob and gist (only pages is implemented)."
+    throw "Unknown publish target '$target'; allowed are pages, dist-repo, azure-blob and gist (pages and dist-repo are implemented)."
+}
+
+function Get-RulebookPublishCheckWindow {
+    <#
+    .SYNOPSIS
+    The default window of the reachability check for -Target in seconds: 660 for pages (max-age=600), 360 for
+    dist-repo (raw.githubusercontent.com, max-age=300).
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][string]$Target)
+    if ($script:CheckWindowSeconds.ContainsKey($Target)) { return $script:CheckWindowSeconds[$Target] }
+    return $script:CheckWindowSeconds['pages']
+}
+
+function Get-RulebookDistTarget {
+    <#
+    .SYNOPSIS
+    The dist repository of the dist-repo target: { Repository, Branch, BaseUrl, RemoteUrl }.
+    .DESCRIPTION
+    Reads publish.repository (owner/name) and publish.branch of the settings. BaseUrl is
+    https://raw.githubusercontent.com/<repository>/<branch>, the address the endpoints are served from; RemoteUrl is
+    <ServerUrl>/<repository>.git. Throws when a field is missing or the repository is not owner/name (the settings
+    schema requires both for dist-repo, but the target input can select dist-repo on settings that name another
+    target), when the branch cannot be part of the raw URL (a space, '?', '#', a quote, a backslash or a '.' or
+    '..' segment), and when the repository is -SourceRepository (the rulebook repository itself, compared
+    case-insensitively): the push replaces the whole branch, so it would overwrite the rulebook with the staged files.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][AllowNull()]$Settings, [string]$ServerUrl = 'https://github.com', [AllowNull()][AllowEmptyString()][string]$SourceRepository)
+    $repository = [string](Get-SettingValue $Settings 'publish', 'repository')
+    $branch = [string](Get-SettingValue $Settings 'publish', 'branch')
+    if ([string]::IsNullOrEmpty($repository) -or [string]::IsNullOrEmpty($branch)) {
+        throw "Publish target 'dist-repo' needs publish.repository (owner/name of the public dist repository) and publish.branch in $($script:SettingsPath)."
+    }
+    if ($repository -cnotmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z') { throw "publish.repository in $($script:SettingsPath) must be owner/name: '$repository'." }
+    if (-not [string]::IsNullOrEmpty($SourceRepository) -and [string]::Equals($repository, $SourceRepository.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "publish.repository in $($script:SettingsPath) is this rulebook repository ($repository). The dist-repo target replaces the whole content of the dist repository's branch, so it must be a separate public repository; create one and name it there."
+    }
+    $baseUrl = "$($script:RawHost)/$repository/$branch"
+    if ($baseUrl -cnotmatch $script:BaseUrlPattern) {
+        throw "publish.branch '$branch' in $($script:SettingsPath) cannot be part of the raw URL $baseUrl (no spaces, '?', '#', quotes, backslashes, '.' or '..' segments, or a trailing slash)."
+    }
+    return [pscustomobject]@{ Repository = $repository; Branch = $branch; BaseUrl = $baseUrl; RemoteUrl = "$($ServerUrl.TrimEnd('/'))/$repository.git" }
 }
 
 function Resolve-RulebookBaseUrl {
@@ -475,7 +527,7 @@ function Get-PagesPreflightResult {
         return & $result $true 'GitHub Pages is enabled with Source GitHub Actions.' $warning $htmlUrl $private
     }
     if ($apiMessage -like '*current plan does not support GitHub Pages*') {
-        return & $result $false 'The plan of this account does not support GitHub Pages for a private repository. Make the repository public, upgrade to GitHub Pro, Team or Enterprise Cloud, or wait for the dist-repo target (https://github.com/ALCops/rulebook-engine/issues/55).' $null
+        return & $result $false 'The plan of this account does not support GitHub Pages for a private repository. Make the repository public, upgrade to GitHub Pro, Team or Enterprise Cloud, or publish from a separate public repository with publish.target dist-repo.' $null
     }
     if ($apiMessage -like '*administrators disabled Pages creation*') {
         return & $result $false 'An organization administrator has disabled Pages creation. Ask an owner to allow it under Organization settings > Member privileges > Pages creation (Public), then enable Pages for this repository once.' $null
@@ -613,12 +665,121 @@ function Invoke-PagesPreflight {
 
 #endregion
 
+#region Dist repository
+
+function Publish-RulebookDistRepository {
+    <#
+    .SYNOPSIS
+    Replaces the content of -Branch of the dist repository -RemoteUrl with the staging folder in one commit:
+    { Pushed, Reason, Sha, BaseSha, Created, Added, Modified, Deleted }.
+    .DESCRIPTION
+    Initialises -WorkPath (it must not exist), adds -RemoteUrl (https or a local path) as origin and asks git
+    ls-remote for -Branch. An existing branch is fetched with depth 1 and checked out, and every tracked file is
+    removed (git rm -r); a missing branch (an empty repository) starts as an orphan branch, Created $true. Then the
+    files of -StagingPath are copied in, staged with git add -A and, only when something changed, committed with
+    -Message as -Actor (<actor>@users.noreply.github.com) and pushed to refs/heads/<Branch> without force, so a push
+    someone made in between is rejected, never overwritten. A file that is no longer staged disappears in the same
+    commit. Nothing changed gives Pushed $false and Reason no-changes; a push gives Reason pushed. Added, Modified and
+    Deleted are the paths of the commit (git diff --cached --name-status), sorted ordinally. -Token reaches git as
+    http.<server>/.extraheader through the per-process environment (Get-GitHubPushEnvironment); it is never in the
+    URL or in git config. Any failed git call throws with its output.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Pushes what the caller staged; Publish -deploy false is the dry run')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)][string]$StagingPath,
+        [Parameter(Mandatory)][string]$RemoteUrl,
+        [Parameter(Mandatory)][string]$Branch,
+        [Parameter(Mandatory)][string]$WorkPath,
+        [Parameter(Mandatory)][string]$Message,
+        [AllowNull()][AllowEmptyString()][string]$Token,
+        [AllowNull()][AllowEmptyString()][string]$Actor
+    )
+    if (-not (Test-Path -LiteralPath $StagingPath -PathType Container)) { throw "The staging folder does not exist: $StagingPath (run -Phase Stage first)." }
+    $staging = (Resolve-Path -LiteralPath $StagingPath).ProviderPath
+    $work = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkPath)
+    if (Test-Path -LiteralPath $work) { throw "The work folder exists already: $work" }
+    [void][System.IO.Directory]::CreateDirectory($work)
+    $environment = Get-GitHubPushEnvironment -RemoteUrl $RemoteUrl -Token $Token
+    $git = {
+        param([string[]]$Arguments, [string]$What)
+        $result = Invoke-Git -Root $work -Arguments $Arguments -Environment $environment
+        if ($result.ExitCode -ne 0) { throw "$What failed: $(($result.Error + $result.Output).Trim())" }
+        return $result
+    }
+    $name = if ([string]::IsNullOrWhiteSpace($Actor)) { 'github-actions[bot]' } else { $Actor }
+    $null = & $git @('init', '--quiet') 'git init'
+    $null = & $git @('config', 'core.autocrlf', 'false') 'git config core.autocrlf'
+    $null = & $git @('config', 'core.safecrlf', 'false') 'git config core.safecrlf'
+    $null = & $git @('config', 'commit.gpgsign', 'false') 'git config commit.gpgsign'
+    $null = & $git @('config', 'user.name', $name) 'git config user.name'
+    $null = & $git @('config', 'user.email', "$name@users.noreply.github.com") 'git config user.email'
+    $null = & $git @('remote', 'add', 'origin', $RemoteUrl) 'git remote add'
+    $remote = & $git @('ls-remote', '--heads', 'origin', "refs/heads/$Branch") "git ls-remote $RemoteUrl"
+    $exists = $false
+    foreach ($line in $remote.Output.Split("`n")) {
+        $parts = @($line.Trim() -split '\s+')
+        if ($parts.Count -ge 2 -and $parts[1] -ceq "refs/heads/$Branch") { $exists = $true }
+    }
+    $baseSha = $null
+    if ($exists) {
+        $null = & $git @('fetch', '--quiet', '--depth', '1', 'origin', "refs/heads/$Branch") "git fetch $Branch"
+        $null = & $git @('checkout', '--quiet', '-B', $Branch, 'FETCH_HEAD') "git checkout $Branch"
+        $baseSha = (& $git @('rev-parse', 'HEAD') 'git rev-parse').Output.Trim()
+        # Everything goes, so an endpoint that is no longer staged disappears in this commit.
+        $null = & $git @('rm', '-r', '--quiet', '--ignore-unmatch', '--', '.') 'git rm -r'
+    } else {
+        $null = & $git @('checkout', '--quiet', '--orphan', $Branch) "git checkout --orphan $Branch"
+    }
+    foreach ($item in Get-ChildItem -LiteralPath $staging -Force) {
+        Copy-Item -LiteralPath $item.FullName -Destination $work -Recurse -Force
+    }
+    $null = & $git @('add', '-A') 'git add'
+    $status = & $git @('status', '--porcelain=v1') 'git status'
+    $added = [System.Collections.Generic.List[string]]::new()
+    $modified = [System.Collections.Generic.List[string]]::new()
+    $deleted = [System.Collections.Generic.List[string]]::new()
+    if ([string]::IsNullOrWhiteSpace($status.Output)) {
+        return [pscustomobject]@{ Pushed = $false; Reason = 'no-changes'; Sha = $baseSha; BaseSha = $baseSha; Created = $false; Added = @(); Modified = @(); Deleted = @() }
+    }
+    # -z keeps paths unquoted; --no-renames reports a move as a delete and an add.
+    $diff = & $git @('diff', '--cached', '--name-status', '--no-renames', '-z') 'git diff --cached'
+    $fields = @($diff.Output.Split([char]0) | Where-Object { $_ -ne '' })
+    for ($i = 0; $i + 1 -lt $fields.Count; $i += 2) {
+        switch -CaseSensitive ($fields[$i]) {
+            'A' { $added.Add($fields[$i + 1]) }
+            'D' { $deleted.Add($fields[$i + 1]) }
+            default { $modified.Add($fields[$i + 1]) }
+        }
+    }
+    foreach ($list in $added, $modified, $deleted) { $list.Sort([System.StringComparer]::Ordinal) }
+    $null = & $git @('commit', '--quiet', '-m', $Message) 'git commit'
+    $null = & $git @('push', '--quiet', 'origin', "HEAD:refs/heads/$Branch") "git push $Branch"
+    $sha = (& $git @('rev-parse', 'HEAD') 'git rev-parse').Output.Trim()
+    return [pscustomobject]@{
+        Pushed   = $true
+        Reason   = 'pushed'
+        Sha      = $sha
+        BaseSha  = $baseSha
+        Created  = -not $exists
+        Added    = [string[]]$added.ToArray()
+        Modified = [string[]]$modified.ToArray()
+        Deleted  = [string[]]$deleted.ToArray()
+    }
+}
+
+#endregion
+
 Export-ModuleMember -Function @(
     'ConvertTo-RulebookIndexHtml'
     'ConvertTo-RulebookManifestJson'
     'Get-PagesPreflightResult'
+    'Get-RulebookDistTarget'
+    'Get-RulebookPublishCheckWindow'
     'Invoke-PagesPreflight'
     'New-RulebookPublishStage'
+    'Publish-RulebookDistRepository'
     'Resolve-RulebookBaseUrl'
     'Resolve-RulebookPublishTarget'
     'Test-RulebookEndpoints'

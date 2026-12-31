@@ -2,7 +2,7 @@
 
 How the Publish action gets an organization's endpoints to a URL the AL compiler can fetch, how to set up each target, what the action checks before and after the deploy, and what the live run showed. The design is in [ARCHITECTURE.md](../ARCHITECTURE.md) sections 7.2 and 9; the decision that Publish never commits is [D42](../adr/0042-publish-is-a-gate-and-never-commits.md).
 
-> **Status:** written by WP05 ([#7](https://github.com/ALCops/rulebook-engine/issues/7)). v1 implements the `pages` target only. `dist-repo`, `azure-blob` and `gist` are backlog: [#55](https://github.com/ALCops/rulebook-engine/issues/55), [#56](https://github.com/ALCops/rulebook-engine/issues/56) and [#57](https://github.com/ALCops/rulebook-engine/issues/57).
+> **Status:** written by WP05 ([#7](https://github.com/ALCops/rulebook-engine/issues/7)). The `pages` target since WP05, the `dist-repo` target since [#55](https://github.com/ALCops/rulebook-engine/issues/55) (sections 8 and 9). `azure-blob` and `gist` are backlog: [#56](https://github.com/ALCops/rulebook-engine/issues/56) and [#57](https://github.com/ALCops/rulebook-engine/issues/57).
 
 ---
 
@@ -15,7 +15,9 @@ How the Publish action gets an organization's endpoints to a URL the AL compiler
 5. [Action reference](#5-action-reference)
 6. [Live run of 2026-10-06](#6-live-run-of-2026-10-06)
 7. [Live run of WP06 (skeletons)](#7-live-run-of-wp06-skeletons)
-8. [Backlog targets](#8-backlog-targets)
+8. [The dist-repo target](#8-the-dist-repo-target)
+9. [Manual run of #55 (dist-repo)](#9-manual-run-of-55-dist-repo)
+10. [Backlog targets](#10-backlog-targets)
 
 ---
 
@@ -24,13 +26,13 @@ How the Publish action gets an organization's endpoints to a URL the AL compiler
 | `publish.target` | Endpoint URL | Status |
 |---|---|---|
 | `pages` (default) | `https://<owner>.github.io/<repo>/rulesets/...`, or a custom domain | Implemented |
-| `dist-repo` | `https://raw.githubusercontent.com/<owner>/<dist>/<branch>/rulesets/...` | Backlog, [#55](https://github.com/ALCops/rulebook-engine/issues/55) |
+| `dist-repo` | `https://raw.githubusercontent.com/<owner>/<dist>/<branch>/rulesets/...` | Implemented ([#55](https://github.com/ALCops/rulebook-engine/issues/55), section 8) |
 | `azure-blob` | `https://<account>.blob.core.windows.net/<container>/rulesets/...` or the static website endpoint | Backlog, [#56](https://github.com/ALCops/rulebook-engine/issues/56) |
 | `gist` | `https://gist.githubusercontent.com/<user>/<id>/raw/<file>` | Backlog, [#57](https://github.com/ALCops/rulebook-engine/issues/57) |
 
 The settings schema accepts all four, so an organization's settings stay valid while a target is in the backlog. Publish fails a target that is not implemented with `Publish target '<target>' is not implemented yet; see <issue>`.
 
-Every target publishes the same files ([naming.md](naming.md) section 4): `index.html`, the levels x stages endpoints of `rulesets/` as committed, the skeletons with `{BASEURL}` rendered, `rulebook.json` (since WP06 with the levels and stages, D43, which the init script `scripts/Get-RulebookSkeletons.ps1` reads; since WP14 the full site data of [dashboard.md](../dashboard.md) section 5) and `catalog/diagnostics.json`. With `site.enabled` the boolean `true` the dashboard site replaces the plain `index.html` and adds `stages/`, `levels/`, `rules/`, `setup/`, `css/` and `js/` ([dashboard.md](../dashboard.md) section 4); a target that cannot serve HTML keeps the plain page with a warning. A file that is no longer staged (a removed stage or level, a stray file in `rulesets/`) is not published; on Pages a deploy replaces the whole site, so it disappears with the next run.
+Every target publishes the same files ([naming.md](naming.md) section 4): `index.html`, the levels x stages endpoints of `rulesets/` as committed, the skeletons with `{BASEURL}` rendered, `rulebook.json` (since WP06 with the levels and stages, D43, which the init script `scripts/Get-RulebookSkeletons.ps1` reads; since WP14 the full site data of [dashboard.md](../dashboard.md) section 5) and `catalog/diagnostics.json`. With `site.enabled` the boolean `true` the dashboard site replaces the plain `index.html` and adds `stages/`, `levels/`, `rules/`, `setup/`, `css/` and `js/` ([dashboard.md](../dashboard.md) section 4); a target that cannot serve HTML keeps the plain page with a warning. A file that is no longer staged (a removed stage or level, a stray file in `rulesets/`) is not published; on Pages a deploy replaces the whole site, and on `dist-repo` the commit replaces the whole branch, so it disappears with the next run.
 
 ## 2. GitHub Pages, step by step
 
@@ -73,7 +75,7 @@ Before the deploy, Publish calls `GET /repos/{owner}/{repo}/pages` with the work
 | `200`, `build_type: workflow`, `public: false` | The same, and a **warning**: the Pages site is published privately at `<html_url>`; only signed-in people with read access see it and the AL compiler cannot fetch the endpoints; make it public under Settings > Pages (GitHub Pages visibility) or publish from a public host; with Enterprise Managed Users it cannot be public ([#56](https://github.com/ALCops/rulebook-engine/issues/56)). | The run stays green: the stage step writes the output `private` `true` and a summary line that no endpoint was checked, and the check step is skipped. With a set `baseUrl` that differs from `html_url` both warnings are written. |
 | `200`, `build_type: legacy` | The site builds from a branch. | Settings > Pages > Source **GitHub Actions**. |
 | `404` | GitHub Pages is not enabled for this repository. Enable it once (Source GitHub Actions); on a Free organization the repository must be public and an owner must allow Pages creation. Publish never creates the site itself. | Section 2, step 1. |
-| "Your current plan does not support GitHub Pages for this repository." | The plan does not support Pages for a private repository. | Make the repository public, upgrade, or wait for `dist-repo` ([#55](https://github.com/ALCops/rulebook-engine/issues/55)). |
+| "Your current plan does not support GitHub Pages for this repository." | The plan does not support Pages for a private repository. | Make the repository public, upgrade, or publish from a separate public repository with `publish.target` `dist-repo` (section 8). |
 | "GitHub organization administrators disabled Pages creation." | An organization administrator has disabled Pages creation. | An owner allows Member privileges > Pages creation (Public). |
 | `403` or `429` with `X-RateLimit-Remaining: 0` or a "rate limit" message | The GitHub API rate limit is exhausted. | Run Publish again later. |
 | `403` or "Resource not accessible by integration" | The workflow token cannot read the Pages site. | Give the job `pages: write` and `id-token: write`; make sure Pages is enabled. |
@@ -99,21 +101,23 @@ The job summary lists every URL with its result, HTTP status, attempts and secon
 |---|---|---|
 | `repositoryRoot` | `.` | The rulebook repository, relative to the workspace. |
 | `baseUrl` | empty | Overrides `baseUrl` of the settings (https, no trailing slash). With both empty, `deploy` true takes the address of the Pages site (D57). |
-| `target` | empty | Overrides `publish.target`. Only `pages` is implemented. |
-| `deploy` | `'true'` | `'false'` stages only: no preflight, no deploy, no check. The engine's `publish-action` CI job runs this way. |
+| `target` | empty | Overrides `publish.target`. `pages` and `dist-repo` are implemented. |
+| `deploy` | `'true'` | `'false'` stages only: no preflight, no deploy or push, no check. The engine's `publish-action` CI job runs this way. |
 | `skipCheck` | `'false'` | `'true'` skips the reachability check. |
-| `checkWindowSeconds` | `'660'` | How long the check waits for every URL. |
+| `checkWindowSeconds` | empty | How long the check waits for every URL, in seconds. Empty is 660 for `pages` and 360 for `dist-repo` (the stage output `checkWindowSeconds`). |
 | `token` | `github.token` | Token for the Pages preflight. |
+| `distToken` | empty | The `GHTOKENWORKFLOW` value that pushes to the dist repository of `dist-repo` (section 8). The template's workflow passes the secret only when `publish.target` is `dist-repo`. |
 | `hugoPath` | `'hugo'` | The Hugo that builds the site. `'hugo'` installs the pinned version on a Linux runner when `site.enabled` is true (off Linux an installed extended Hugo 0.156.0 or later is used as it is); any other value (a path to Hugo 0.156.0 or later, extended) is used as it is and nothing is installed. |
 
 | Output | Meaning |
 |---|---|
 | `stagingPath` | The staging folder (`$RUNNER_TEMP/rulebook-publish`). |
-| `failure` | Empty on success; otherwise why the install or stage step failed: `target`, `baseUrl-empty`, `baseUrl-invalid`, `preflight`, `stage`, `site` (Hugo missing, its install or the build failed; the annotation carries the last 20 lines of Hugo's output) or `error`. |
-| `pageUrl` | The site URL from `deploy-pages`, or `<baseUrl>/` when nothing was deployed. |
+| `failure` | Empty on success; otherwise why the install, stage or push step failed: `target`, `baseUrl-empty`, `baseUrl-invalid`, `preflight`, `stage`, `site` (Hugo missing, its install or the build failed; the annotation carries the last 20 lines of Hugo's output), `token` or `push` (`dist-repo`, section 8) or `error`. |
+| `pageUrl` | The site URL from `deploy-pages`, or `<baseUrl>/` when nothing was deployed to Pages; `<baseUrl>/index.html` for `dist-repo` (section 8). |
+| `target` | The target the stage step resolved, `pages` or `dist-repo`; it selects the deploy steps or the push step. Empty when the stage step failed. |
 | `private` | `'true'` when the preflight found a private Pages site (`public: false`), which skips the check; `'false'` otherwise (also in a dry run). Empty when the stage step failed. |
 
-Steps: Install Hugo (`Publish.ps1 -Phase Install`: when `site.enabled` is true and `hugoPath` is `'hugo'`, `Install-Hugo` installs `hugo_extended_<HUGO_VERSION>_linux-amd64.deb` of the Hugo release after comparing it with `HUGO_SHA256`; both are step variables of `action.yaml`, `HUGO_VERSION` 0.167.0, the hash taken from `hugo_0.167.0_checksums.txt` of the release; otherwise the step prints why it skips), `Publish.ps1 -Phase Stage` (settings, target, base URL, preflight, `New-RulebookPublishStage`, the site build of [dashboard.md](../dashboard.md) section 4, the manifest `$RUNNER_TEMP/rulebook-publish.manifest.json` next to the staging folder, the URL list in the job summary), `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`, `Publish.ps1 -Phase Check`. To move the pin, take the new version's hash from its checksums file and change both variables together. The modules are `modules/Rulebook.Publish` and `modules/Rulebook.Site`; the tests are `tests/Rulebook.Publish.Tests.ps1`, `tests/Rulebook.Site.Tests.ps1` and `tests/Publish.Action.Tests.ps1`.
+Steps: Install Hugo (`Publish.ps1 -Phase Install`: when `site.enabled` is true and `hugoPath` is `'hugo'`, `Install-Hugo` installs `hugo_extended_<HUGO_VERSION>_linux-amd64.deb` of the Hugo release after comparing it with `HUGO_SHA256`; both are step variables of `action.yaml`, `HUGO_VERSION` 0.167.0, the hash taken from `hugo_0.167.0_checksums.txt` of the release; otherwise the step prints why it skips), `Publish.ps1 -Phase Stage` (settings, target, base URL, preflight, `New-RulebookPublishStage`, the site build of [dashboard.md](../dashboard.md) section 4, the manifest `$RUNNER_TEMP/rulebook-publish.manifest.json` next to the staging folder, the URL list in the job summary), `actions/upload-pages-artifact@v5` and `actions/deploy-pages@v5` (target `pages`) or `Publish.ps1 -Phase Push` (target `dist-repo`, section 8), `Publish.ps1 -Phase Check`. To move the pin, take the new version's hash from its checksums file and change both variables together. The modules are `modules/Rulebook.Publish` and `modules/Rulebook.Site`; the tests are `tests/Rulebook.Publish.Tests.ps1`, `tests/Rulebook.Site.Tests.ps1` and `tests/Publish.Action.Tests.ps1`.
 
 ## 6. Live run of 2026-10-06
 
@@ -167,12 +171,59 @@ Side observation: VS Code shows the JSON schema warning "Array has too few items
 
 **Do not use AA0235 as a probe.** The first fixture used AA0235 (an `OnInstallAppPerCompany` trigger without a `Company-Initialize` subscriber, default Info, listed at Warning by `strict`). It never fired, not even with the local file setting it to Error (observed): its analyzer (`Rule0235OnInstallPerCompanyOnCompanyInitializeSubscriptionAnalyzer`, `BaseAppDependencyExists`) returns at once unless `app.json` depends on Microsoft's Base Application (code-derived), and the fixture has only `System.app`.
 
-## 8. Backlog targets
+## 8. The dist-repo target
+
+`publish.target` `dist-repo` pushes the staged folder to a second, public repository, so the rulebook repository can stay private on any plan; the AL compiler fetches the endpoints from `https://raw.githubusercontent.com/<owner>/<dist>/<branch>/rulesets/...`, which passes its anti-SSRF policy with one request per compile and no redirect ([spike (a)](spikes/a-hosts-and-skeleton-include.md), observed with `alc` on a runner). From the source (`RuleSetLoader.GetHttpMessageHandler` in the decompiled compiler 30.0): the loader fetches through `new AntiSSRFPolicy(PolicyConfigOptions.ExternalOnlyLatest) { AllowPlainTextHttp = true, AddXFFHeader = false }` with a 15 s `HttpClient` timeout, a policy that blocks internal addresses rather than allowing named hosts, so the public addresses of `raw.githubusercontent.com` pass.
+
+### Setup
+
+1. **Create the dist repository**, public, under any account the token can write to. It may be empty; the first run creates the branch. Do not keep anything else in it: every run replaces the whole content of the branch, a README included.
+2. **Settings.** In `.github/Rulebook-Settings.json`: `"publish": { "target": "dist-repo", "repository": "<owner>/<dist>", "branch": "main" }`. The schema requires `repository` (`owner/name`) and `branch` for this target; Publish also refuses a branch that cannot be part of the raw URL (a space, `?`, `#`, a quote, a backslash, a `.` or `..` segment, a trailing slash). Leave `baseUrl` empty: Publish then uses `https://raw.githubusercontent.com/<repository>/<branch>`, with or without `deploy`, because it needs no API call. A set `baseUrl` overrides it (a proxy in front of the raw host) and draws the warning "The dist repository ... is served at ..., but baseUrl is ...".
+3. **The write token.** `GITHUB_TOKEN` cannot push to another repository, so the push uses the `GHTOKENWORKFLOW` secret (D44; the name comes from `ghTokenWorkflowSecretName`), passed to the action as `distToken`. A GitHub App value is exchanged for an installation token on the dist repository with `contents: write` and `metadata: read` only, so the App must be installed on the dist repository with Contents read and write; a personal access token needs Contents read and write on it. The template's Publish workflow reads the settings after Validate and passes the secret only when `publish.target` is `dist-repo`; the `pages` target gets no secret.
+4. **Run Publish.** Pages does not have to be enabled. The job still runs in the `github-pages` environment of the workflow, which GitHub creates on the first run if it does not exist.
+
+### What the action does
+
+- **Install Hugo** skips: `raw.githubusercontent.com` serves HTML as `text/plain` (spike (a) for JSON; `index.html` the same, see section 9), so `site.enabled` true draws the warning "site.enabled is true, but the publish target 'dist-repo' serves HTML as plain text: this run publishes the plain index.html." (D31) and the plain `index.html` is staged. It is published, but a browser shows its source.
+- **Stage** as for Pages (section 1), against the raw base URL; no Pages preflight. The raw host serves no file for a folder URL (`<baseUrl>/` answers `404`, observed in section 9), so the index is requested by the check and announced in `pageUrl` as `<baseUrl>/index.html`. Outputs `target` `dist-repo` and `checkWindowSeconds` `360`.
+- **Push** (`Publish.ps1 -Phase Push`, `Publish-RulebookDistRepository`): `git init` in a fresh folder under `RUNNER_TEMP`, `git ls-remote` for the branch; an existing branch is fetched with depth 1 and checked out and every tracked file is removed (`git rm -r`), a missing one starts as an orphan branch. The staged files are copied in and `git add -A`; only when something changed is there one commit (in practice every run commits, because `generatedAt` in `rulebook.json` changes), `Publish <owner>/<rulebook repository> at <sha, 12 characters>` by the run's actor (`<actor>@users.noreply.github.com`), pushed to `refs/heads/<branch>` without force: a push someone made in between is rejected, never overwritten. A removed endpoint, stage or level disappears in the same commit. The token reaches git as an `http.<server>/.extraheader` in the environment of each git process, never in a URL or in git config. The job summary names the commit with the number of added, changed and removed files and lists the removed ones; the outputs `pushed` and `sha` of the step say the same. `core.autocrlf` is false in the work folder, so the published bytes are the staged bytes.
+- **Check** as for Pages (section 4), with a 360 s window: the raw host answers with `Cache-Control: max-age=300` (spike (a)), one minute on top as for Pages. The check passes on the first pass when the cache has nothing yet for a URL, and waits out the cache for a URL that changed.
+
+| Failure | Cause | Message (shortened) |
+|---|---|---|
+| `target` | The `target` input selects `dist-repo` on settings without `publish.repository` or `publish.branch`, the branch cannot be part of the raw URL, or `publish.repository` is the rulebook repository itself (compared case-insensitively with `GITHUB_REPOSITORY`; checked by the stage step and again before any git call of the push step), which the push would overwrite. | `Publish target 'dist-repo' needs publish.repository (owner/name of the public dist repository) and publish.branch in .github/Rulebook-Settings.json.` |
+| `token` | No secret value, or a GitHub App value that cannot be exchanged on the dist repository (not installed there). | `The GHTOKENWORKFLOW secret is needed to push to the dist repository <owner>/<dist>: a GitHub App installed on it, or a personal access token, with Contents read and write. GITHUB_TOKEN cannot push to another repository. If the secret is set, run Update Rulebook System Files first, ...` (a `Publish.yaml` from before `dist-repo` passes no `distToken`). |
+| `push` | A git call failed: the token cannot write, the repository does not exist, branch protection refused the push, or someone pushed in between. | `git push <branch> failed: <git output>`, then "Check that the GHTOKENWORKFLOW token can write to <owner>/<dist>". |
+
+A private dist repository makes every raw URL `404` for the compiler; the check then fails with `missing` after the window.
+
+## 9. Manual run of #55 (dist-repo)
+
+Run from a workstation on 2026-12-31 (UTC) with the branch `loop/55-publish-target-dist-repo-raw` at `f065e2b` (the push step and the check as committed; run 2 onwards with the index fix of the next commit): no workflow run, because a run needs the `GHTOKENWORKFLOW` secret in an organization repository. The dist repository is the public scratch repository [`Arthurvdv/rulebook-loop-55`](https://github.com/Arthurvdv/rulebook-loop-55), created empty with `gh repo create --public`. The script copies the engine's `template/` to a work folder, sets `"publish": { "target": "dist-repo", "repository": "Arthurvdv/rulebook-loop-55", "branch": "main" }` with `baseUrl` empty, and calls the action's entry script three times per run, as the composite action does:
+
+```powershell
+$common = @{ RepositoryRoot = $root; StagingPath = $staging; ManifestPath = $manifest; Repository = 'Arthurvdv/rulebook-loop-55-source' }
+./actions/Publish/Publish.ps1 -Phase Stage @common -Deploy
+./actions/Publish/Publish.ps1 -Phase Push @common -DistToken (gh auth token) -Actor Arthurvdv -CommitSha <engine sha>
+./actions/Publish/Publish.ps1 -Phase Check -ManifestPath $manifest -WindowSeconds 360
+```
+
+The token is a personal `gh` token (`Write token: pat`); the GitHub App exchange on the dist repository is covered by the Pester tests only.
+
+| Run | Commit | Result |
+|---|---|---|
+| 1, empty repository, 20:28 | [`a580718`](https://github.com/Arthurvdv/rulebook-loop-55/commit/a5807188eb93) at 20:28:50 | Stage: base URL `https://raw.githubusercontent.com/Arthurvdv/rulebook-loop-55/main`, 12 endpoints, 12 skeletons, `rulebook.json`, the catalog and `index.html` (27 files), the `site.enabled` warning. Push: the branch `main` created, 27 added. Check: 26 of 27 URLs on the first attempt; `<baseUrl>/` stayed `404` for the whole 360 s window (13 attempts): the raw host serves no folder URL, while `<baseUrl>/index.html` answered `200 text/plain; charset=utf-8`. Fixed in the next commit: the index is checked as `<baseUrl>/index.html`. |
+| 2, same settings, 20:35 | [`2286bfc`](https://github.com/Arthurvdv/rulebook-loop-55/commit/2286bfc1a1a3) at 20:35:34 | Push: 0 added, 1 changed (`rulebook.json`, its `generatedAt`), 0 removed. Check: 27 of 27 URLs on the first attempt, the last after 9.5 s; the changed `rulebook.json` included, because its last fetch was more than 300 s earlier. |
+| 3, stage `vNext` removed from the settings, 20:36 | [`6749ba5`](https://github.com/Arthurvdv/rulebook-loop-55/commit/6749ba53031d) at 20:36:06 | Stage: 8 endpoints, 8 skeletons (19 files). Push: 0 added, 2 changed (`index.html`, `rulebook.json`), 8 removed (the four `rulesets/*.vnext.ruleset.json` and the four `skeletons/*.vnext.ruleset.json`), in one commit. Check: 19 of 19 URLs; the 17 unchanged on the first attempt, `rulebook.json` and `index.html` after 10 attempts at 278 s: the raw host served the copies of run 2's check (fetched about 20 s after that push) until its `max-age=300` ran out. |
+| `curl` at 20:40:49 | | `rulesets/strict.vnext.ruleset.json` and `skeletons/strict.vnext.ruleset.json` `404`; `rulesets/strict.ci.ruleset.json` and `index.html` `200` with `Cache-Control: max-age=300`. |
+
+So the raw cache is observable: a URL fetched less than 300 s before a push keeps its old body (and a removed file its `200`) until the cache expires, and the 360 s window covered the 278 s it took. No AL compile was run against these URLs; spike (a) compiled against a raw URL of the same host. The scratch repository stays as it is.
+
+## 10. Backlog targets
 
 | Target | Open points | Issue |
 |---|---|---|
-| `dist-repo` | Write token for the second repository (`GHTOKENWORKFLOW`, D44), one commit that replaces the content so removed files disappear, the 300 s raw cache, `index.html` served as `text/plain`. | [#55](https://github.com/ALCops/rulebook-engine/issues/55) |
 | `azure-blob` | OIDC login, static website (`$web`) or a container with anonymous read, deleting stale blobs (`upload-batch` does not), content types, the anti-SSRF policy against Azure hosts. | [#56](https://github.com/ALCops/rulebook-engine/issues/56) |
 | `gist` | No folders: `rulesets/strict.ci.ruleset.json` and `skeletons/strict.ci.ruleset.json` collide, so the URL scheme needs a decision before any code. | [#57](https://github.com/ALCops/rulebook-engine/issues/57) |
 
-Each issue carries the acceptance criterion moved from #7: a documented, tested manual run, and removal of a file from the published location.
+Each issue carries the acceptance criterion moved from #7: a documented, tested manual run, and removal of a file from the published location. For `dist-repo` that run is section 9.

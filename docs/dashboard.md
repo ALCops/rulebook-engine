@@ -157,7 +157,7 @@ The Publish action stages `catalog/diagnostics.json` and the full `rulebook.json
 
 A missing `site/hugo.yaml` (an organization that has not updated since the site shipped) is a warning: "run Update Rulebook System Files to get site/, or set site.enabled to false", and the plain `index.html` is published. A built page of the first stage (`stages/<slug>/index.html`, the slug of `stages[0]` in the data file) without the attribute `data-rulebook-matrix` is a warning only, because a customised layout may drop the matrix: `Build-RulebookSite` returns that page as `MarkerPage` and the warning names it ("The built stages/default/index.html has no data-rulebook-matrix marker: ..."). `/` is the landing page and carries no marker; CI checks that it carries `data-rulebook-landing` instead. With `site.enabled` false the plain `index.html` of WP05 is published, unchanged.
 
-The site is meaningful for `publish.target: pages` and for `azure-blob` with static website hosting. For `dist-repo` and `gist` the setting is ignored with a warning: `raw.githubusercontent.com` and gist raw URLs serve HTML as `text/plain` (only `pages` is implemented today, so the warning is reachable in a unit test only).
+The site is meaningful for `publish.target: pages` and for `azure-blob` with static website hosting. For `dist-repo` and `gist` the setting is ignored with a warning: `raw.githubusercontent.com` and gist raw URLs serve HTML as `text/plain`. Since [#55](https://github.com/ALCops/rulebook-engine/issues/55) `dist-repo` is implemented: the step Install Hugo skips for it and the stage step writes the warning.
 
 ### Views
 

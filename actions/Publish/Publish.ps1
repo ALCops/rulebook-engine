@@ -1,34 +1,42 @@
 #requires -Version 7.4
 <#
 .SYNOPSIS
-Entry script of the Publish action: install Hugo (-Phase Install), stage the published files (-Phase Stage) or check
-the deployed URLs (-Phase Check).
+Entry script of the Publish action: install Hugo (-Phase Install), stage the published files (-Phase Stage), push
+them to the dist repository (-Phase Push) or check the deployed URLs (-Phase Check).
 .DESCRIPTION
 -Phase Install installs the Hugo the action pins (-HugoVersion, -HugoSha256; Install-Hugo) when site.enabled is true
-in the settings and -HugoPath is the default 'hugo'; otherwise it prints why it skips. A failed install is failure
-'site'.
+in the settings, the target (-Target, else publish.target) is pages and -HugoPath is the default 'hugo'; otherwise it
+prints why it skips. A failed install is failure 'site'.
 
--Phase Stage reads the settings, resolves the target (only 'pages' is implemented) and the base URL, runs the GitHub
-Pages preflight when -Deploy is set (an empty base URL is then taken from html_url of the Pages site, D57; a private
-site is a warning, the output private=true and no check), stages the endpoints, the rendered skeletons,
+-Phase Stage reads the settings, resolves the target ('pages' or 'dist-repo') and the base URL. For pages it runs the
+GitHub Pages preflight when -Deploy is set (an empty base URL is then taken from html_url of the Pages site, D57; a
+private site is a warning, the output private=true and no check). For dist-repo an empty base URL is
+https://raw.githubusercontent.com/<publish.repository>/<publish.branch>, with or without -Deploy, and a set one that
+differs is a warning. It stages the endpoints, the rendered skeletons,
 rulebook.json (with -Repository), catalog/diagnostics.json and the plain index.html into -StagingPath
 (New-RulebookPublishStage, which refuses stale endpoints: Publish is a gate and never commits, D42). When
 site.enabled is true it then copies the staged rulebook.json to site/data/rulebook.json and builds site/ with Hugo
 into the staging folder (Build-RulebookSite), so the dashboard replaces the plain index.html; a target that cannot
 serve HTML or a missing site/hugo.yaml is a warning and keeps the plain page, a missing Hugo or a failed build is
 failure 'site'. It writes the manifest to -ManifestPath (with one page entry per stage and level page, the setup
-page, how-it-works/ and the first rule page), the URL list to the job summary and the outputs stagingPath, manifestPath, pageUrl
-and private to GITHUB_OUTPUT.
+page, how-it-works/ and the first rule page), the URL list to the job summary and the outputs stagingPath, manifestPath, pageUrl,
+private, target and checkWindowSeconds (660 for pages, 360 for dist-repo) to GITHUB_OUTPUT.
+
+-Phase Push (dist-repo only) takes the write token from -DistToken (the GHTOKENWORKFLOW value: a personal access
+token, or GitHub App JSON exchanged for a token on the dist repository with contents write; failure 'token' when it
+is missing or cannot be used) and replaces the content of publish.branch of publish.repository with -StagingPath in
+one commit (Publish-RulebookDistRepository; failure 'push'). Nothing changed is no commit. It writes the outputs
+pushed and sha and a summary section with the added, changed and removed files.
 
 -Phase Check reads -ManifestPath and runs Test-RulebookEndpoints: one error annotation per URL that is missing or
 differs after -WindowSeconds, and the result table in the job summary.
 
-Both phases return { ExitCode, Phase, Annotations, Summary, ... } and never call exit, so tests run the script
+Every phase returns { ExitCode, Phase, Annotations, Summary, ... } and never call exit, so tests run the script
 in-process; action.yaml exits with ExitCode.
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
-    [ValidateSet('Install', 'Stage', 'Check')][string]$Phase = 'Stage',
+    [ValidateSet('Install', 'Stage', 'Push', 'Check')][string]$Phase = 'Stage',
     [string]$RepositoryRoot = '.',
     [AllowEmptyString()][string]$BaseUrl,
     [AllowEmptyString()][string]$Target,
@@ -45,15 +53,24 @@ param(
     [string]$WorkspaceRoot = $env:GITHUB_WORKSPACE,
     [string]$HugoPath = $(if ($env:INPUT_HUGOPATH) { $env:INPUT_HUGOPATH } else { 'hugo' }),
     [string]$HugoVersion = $env:HUGO_VERSION,
-    [string]$HugoSha256 = $env:HUGO_SHA256
+    [string]$HugoSha256 = $env:HUGO_SHA256,
+    [string]$DistToken = $env:INPUT_DISTTOKEN,
+    [string]$Actor = $env:GITHUB_ACTOR,
+    [string]$CommitSha = $env:GITHUB_SHA,
+    [string]$ServerUrl = $(if ($env:GITHUB_SERVER_URL) { $env:GITHUB_SERVER_URL } else { 'https://github.com' }),
+    # Test seam: the remote the push goes to instead of <ServerUrl>/<publish.repository>.git (a local bare repository).
+    [string]$DistRemoteUrl,
+    [string]$WorkPath
 )
 
 Set-StrictMode -Version 3.0
 $modules = Join-Path $PSScriptRoot '..' '..' 'modules'
+Import-Module (Join-Path $modules 'Rulebook.Common.psd1') -Force
 Import-Module (Join-Path $modules 'Rulebook.Generate.psd1') -Force
 Import-Module (Join-Path $modules 'Rulebook.Publish.psd1') -Force
 Import-Module (Join-Path $modules 'Rulebook.Site.psd1') -Force
 Import-Module (Join-Path $modules 'Rulebook.Action.psd1') -Force
+Import-Module (Join-Path $modules 'Rulebook.GitHub.psd1') -Force
 
 $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
 if ([string]::IsNullOrEmpty($StagingPath)) { $StagingPath = Join-Path $tempRoot 'rulebook-publish' }
@@ -83,8 +100,11 @@ if ($Phase -eq 'Install') {
         if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
             try { $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { $settings = $null }
         }
+        $installTarget = if (-not [string]::IsNullOrWhiteSpace($Target)) { $Target.Trim() } elseif ($settings -is [System.Collections.IDictionary] -and $settings['publish'] -is [System.Collections.IDictionary] -and $settings['publish']['target']) { [string]$settings['publish']['target'] } else { 'pages' }
         if (-not (Test-SiteEnabled $settings)) {
             Write-Host 'Hugo is not installed: site.enabled is not true in .github/Rulebook-Settings.json, so Publish stages the plain index.html.'
+        } elseif ($installTarget -cne 'pages') {
+            Write-Host "Hugo is not installed: the publish target '$installTarget' serves HTML as plain text, so Publish stages the plain index.html."
         } elseif ($HugoPath -cne 'hugo') {
             Write-Host "Hugo is not installed: the hugoPath input names $HugoPath."
         } else {
@@ -114,6 +134,8 @@ if ($Phase -eq 'Install') {
 
 if ($Phase -eq 'Stage') {
     $manifest = @()
+    $resolvedTarget = $null
+    $dist = $null
     $resolvedBaseUrl = $null
     $preflight = $null
     $siteBuilt = $null
@@ -143,7 +165,8 @@ if ($Phase -eq 'Stage') {
         # Pages site (D57); the dry run makes no API call, so it keeps the failure with the proposal.
         $configuredBaseUrl = $null
         try {
-            $configuredBaseUrl = Resolve-RulebookBaseUrl -Settings $settings -Repository $Repository -Override $BaseUrl -AllowEmpty:$Deploy
+            # The dist-repo target takes an empty base URL from its settings, so the dry run needs no API call either.
+            $configuredBaseUrl = Resolve-RulebookBaseUrl -Settings $settings -Repository $Repository -Override $BaseUrl -AllowEmpty:($Deploy -or $resolvedTarget -ceq 'dist-repo')
         } catch {
             $empty = [string]::IsNullOrWhiteSpace($BaseUrl) -and [string]::IsNullOrEmpty([string]$settings['baseUrl'])
             $message = $_.Exception.Message
@@ -153,9 +176,26 @@ if ($Phase -eq 'Stage') {
             Add-Failure -Context $ctx -Kind $(if ($empty) { 'baseUrl-empty' } else { 'baseUrl-invalid' })
             $failed = $true
         }
+        if (-not $failed -and $resolvedTarget -ceq 'dist-repo') {
+            try {
+                $dist = Get-RulebookDistTarget -Settings $settings -ServerUrl $ServerUrl -SourceRepository $Repository
+            } catch {
+                Add-Annotation -Context $ctx -File $settingsFile -Message $_.Exception.Message
+                Add-Failure -Context $ctx -Kind 'target'
+                $failed = $true
+            }
+        }
         if (-not $failed) {
             $resolvedBaseUrl = if ($configuredBaseUrl) { $configuredBaseUrl } else { $null }
-            if ($Deploy) {
+            if ($dist) {
+                # The raw address of the dist repository; a set baseUrl overrides it (a proxy or a custom host).
+                if (-not $configuredBaseUrl) {
+                    $resolvedBaseUrl = $dist.BaseUrl
+                    $notes.Add("Base URL from the dist repository: ``$resolvedBaseUrl`` (baseUrl is empty).")
+                } elseif (-not [string]::Equals($configuredBaseUrl, $dist.BaseUrl, [System.StringComparison]::Ordinal)) {
+                    Add-Annotation -Context $ctx -Command warning -Message "The dist repository $($dist.Repository) is served at $($dist.BaseUrl), but baseUrl is $configuredBaseUrl. The skeletons and the reachability check use baseUrl; leave baseUrl empty to use the raw address of the dist repository."
+                }
+            } elseif ($Deploy) {
                 if ([string]::IsNullOrEmpty($Repository)) { throw 'The Pages preflight needs the repository (GITHUB_REPOSITORY) as owner/name.' }
                 # The configured base URL is passed only for the custom-domain warning.
                 $preflightParameters = @{ Repository = $Repository; ApiUrl = $ApiUrl; Token = $Token }
@@ -196,7 +236,7 @@ if ($Phase -eq 'Stage') {
                     }
                 }
             }
-            if (-not $failed) { Write-Host "Publish target: $resolvedTarget, base URL: $resolvedBaseUrl" }
+            if (-not $failed) { Write-Host "Publish target: $resolvedTarget$(if ($dist) { " ($($dist.Repository), branch $($dist.Branch))" }), base URL: $resolvedBaseUrl" }
         }
         if (-not $failed) {
             try {
@@ -206,6 +246,9 @@ if ($Phase -eq 'Stage') {
                 Add-Failure -Context $ctx -Kind 'stage'
                 throw
             }
+            # raw.githubusercontent.com serves no file for a folder URL (<baseUrl>/ answers 404), so the index is
+            # requested and announced by its file name.
+            if ($dist) { foreach ($entry in $manifest | Where-Object Kind -CEQ 'index') { $entry.Url = "$resolvedBaseUrl/index.html" } }
             $manifestParent = Split-Path -Parent $ManifestPath
             if (-not (Test-Path -LiteralPath $manifestParent)) { [void](New-Item -ItemType Directory -Path $manifestParent -Force) }
             Write-Host ('Staged {0} endpoints, {1} skeletons, rulebook.json, catalog/diagnostics.json and index.html in {2}' -f @($manifest | Where-Object Kind -CEQ 'endpoint').Count, @($manifest | Where-Object Kind -CEQ 'skeleton').Count, $StagingPath)
@@ -263,14 +306,14 @@ if ($Phase -eq 'Stage') {
         foreach ($message in $ctx.ErrorMessages) { [void]$summary.AppendLine('- ' + (ConvertTo-SingleLine $message)) }
         [void]$summary.AppendLine()
     } else {
-        $mode = if ($Deploy) { 'Deploying to GitHub Pages' } else { 'Staged only (deploy is off)' }
+        $mode = if (-not $Deploy) { 'Staged only (deploy is off)' } elseif ($dist) { "Pushing to $($dist.Repository), branch $($dist.Branch)" } else { 'Deploying to GitHub Pages' }
         [void]$summary.AppendLine(('{0}: {1} files for `{2}`.' -f $mode, $manifest.Count, $resolvedBaseUrl)).AppendLine()
         foreach ($note in $notes) { [void]$summary.AppendLine($note).AppendLine() }
         if ($siteBuilt) { [void]$summary.AppendLine(('The dashboard site: {0} pages built with Hugo in {1} s; the table lists the pages the check requests.' -f $siteBuilt.PageCount, $siteBuilt.Seconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))).AppendLine() }
         [void]$summary.AppendLine('| Kind | URL |').AppendLine('|---|---|')
         foreach ($entry in $manifest) { [void]$summary.AppendLine(('| {0} | {1} |' -f $entry.Kind, $entry.Url)) }
         [void]$summary.AppendLine()
-        Write-ActionOutput -Outputs ([ordered]@{ stagingPath = $StagingPath; manifestPath = $ManifestPath; pageUrl = "$resolvedBaseUrl/"; private = $(if ($private) { 'true' } else { 'false' }) })
+        Write-ActionOutput -Outputs ([ordered]@{ stagingPath = $StagingPath; manifestPath = $ManifestPath; pageUrl = $(if ($dist) { "$resolvedBaseUrl/index.html" } else { "$resolvedBaseUrl/" }); private = $(if ($private) { 'true' } else { 'false' }); target = $resolvedTarget; checkWindowSeconds = [string](Get-RulebookPublishCheckWindow -Target $resolvedTarget) })
     }
     $summaryText = $summary.ToString().Replace("`r`n", "`n")
     Write-Text -Path $SummaryPath -Text $summaryText
@@ -285,8 +328,95 @@ if ($Phase -eq 'Stage') {
         Preflight    = $preflight
         Private      = $private
         Site         = $siteBuilt
+        Target       = $(if ($failed) { $null } else { $resolvedTarget })
+        Dist         = $dist
         Annotations  = $ctx.Annotations.ToArray()
         Summary      = $summaryText
+    }
+}
+
+if ($Phase -eq 'Push') {
+    $push = $null
+    $failed = $false
+    $secretName = 'GHTOKENWORKFLOW'
+    $docsUrl = Get-RulebookDocsUrl -Page 'ghtokenworkflow.md'
+    [void]$summary.AppendLine('## Rulebook push to the dist repository').AppendLine()
+    try {
+        $root = (Resolve-Path -LiteralPath $RepositoryRoot -ErrorAction Stop).ProviderPath
+        $settingsFile = Join-Path $root '.github' 'Rulebook-Settings.json'
+        if (-not (Test-Path -LiteralPath $settingsFile -PathType Leaf)) { throw "Settings missing: .github/Rulebook-Settings.json in $root" }
+        $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        $name = if ($settings.Contains('ghTokenWorkflowSecretName')) { [string]$settings['ghTokenWorkflowSecretName'] } else { '' }
+        if ($name -cmatch '^[A-Za-z_][A-Za-z0-9_]*$' -and $name -inotmatch '^GITHUB_') { $secretName = $name }
+        $resolvedTarget = Resolve-RulebookPublishTarget -Settings $settings -Override $Target
+        if ($resolvedTarget -cne 'dist-repo') { throw "-Phase Push is for publish target 'dist-repo', not '$resolvedTarget'." }
+        # Before any git call: the dist repository must not be the rulebook repository itself.
+        try {
+            $dist = Get-RulebookDistTarget -Settings $settings -ServerUrl $ServerUrl -SourceRepository $Repository
+        } catch {
+            Add-Failure -Context $ctx -Kind 'target'
+            throw
+        }
+        $remoteUrl = if ([string]::IsNullOrEmpty($DistRemoteUrl)) { $dist.RemoteUrl } else { $DistRemoteUrl }
+        # The token: a local remote (the suite's bare repository) needs none; GitHub does.
+        $access = $null
+        $isLocal = $remoteUrl -notmatch '^https?://'
+        if ([string]::IsNullOrWhiteSpace($DistToken) -and -not $isLocal) {
+            Add-Failure -Context $ctx -Kind 'token'
+            throw "The $secretName secret is needed to push to the dist repository $($dist.Repository): a GitHub App installed on it, or a personal access token, with Contents read and write. GITHUB_TOKEN cannot push to another repository. If the secret is set, run Update Rulebook System Files first, so that .github/workflows/Publish.yaml passes it to Publish. Read $docsUrl"
+        }
+        if (-not [string]::IsNullOrWhiteSpace($DistToken)) {
+            try {
+                $access = Get-GitHubAccessToken -Token $DistToken -Repository $dist.Repository -ApiUrl $ApiUrl -Permissions ([ordered]@{ contents = 'write'; metadata = 'read' })
+            } catch {
+                Add-Failure -Context $ctx -Kind 'token'
+                throw "The $secretName secret could not be used for the dist repository $($dist.Repository): $($_.Exception.Message)"
+            }
+            if (-not [string]::IsNullOrEmpty($access.Token)) { Write-Host "::add-mask::$($access.Token)" }
+            Write-Host "Write token: $($access.Kind)"
+        }
+        if ([string]::IsNullOrEmpty($WorkPath)) { $WorkPath = Join-Path $tempRoot ('rulebook-dist-' + [guid]::NewGuid().ToString('n').Substring(0, 8)) }
+        $source = if ([string]::IsNullOrEmpty($Repository)) { 'the rulebook repository' } else { $Repository }
+        $message = "Publish $source$(if ($CommitSha) { " at $($CommitSha.Substring(0, [math]::Min(12, $CommitSha.Length)))" })"
+        try {
+            $push = Publish-RulebookDistRepository -StagingPath $StagingPath -RemoteUrl $remoteUrl -Branch $dist.Branch -WorkPath (Resolve-ActionPath $WorkPath) -Message $message -Token $(if ($access) { $access.Token }) -Actor $Actor
+        } catch {
+            Add-Failure -Context $ctx -Kind 'push'
+            $text = $_.Exception.Message
+            if (-not $isLocal) { $text += " Check that the $secretName token can write to $($dist.Repository) (Contents read and write); read $docsUrl" }
+            throw $text
+        }
+        if ($push.Pushed) {
+            $line = 'Pushed {0} to {1}, branch {2}: {3} added, {4} changed, {5} removed.' -f $push.Sha.Substring(0, 12), $dist.Repository, $dist.Branch, $push.Added.Count, $push.Modified.Count, $push.Deleted.Count
+            Write-Host $line
+            [void]$summary.AppendLine($line).AppendLine()
+            if ($push.Deleted.Count -gt 0) {
+                [void]$summary.AppendLine('Removed:').AppendLine()
+                foreach ($path in $push.Deleted) { [void]$summary.AppendLine("- ``$path``") }
+                [void]$summary.AppendLine()
+            }
+        } else {
+            $line = "$($dist.Repository), branch $($dist.Branch), already holds the staged files: nothing to commit."
+            Write-Host $line
+            [void]$summary.AppendLine($line).AppendLine()
+        }
+        Write-ActionOutput -Outputs ([ordered]@{ pushed = $(if ($push.Pushed) { 'true' } else { 'false' }); sha = [string]$push.Sha })
+    } catch {
+        Add-Annotation -Context $ctx -Message $_.Exception.Message
+        Add-Failure -Context $ctx -Kind 'error'
+        $failed = $true
+        Write-ActionOutput -Outputs ([ordered]@{ failure = $ctx.Failure })
+        [void]$summary.AppendLine((ConvertTo-SingleLine $_.Exception.Message)).AppendLine()
+    }
+    $summaryText = $summary.ToString().Replace("`r`n", "`n")
+    Write-Text -Path $SummaryPath -Text $summaryText
+    return [pscustomobject]@{
+        ExitCode    = $(if ($failed) { 1 } else { 0 })
+        Phase       = $Phase
+        Failure     = $ctx.Failure
+        Push        = $push
+        Annotations = $ctx.Annotations.ToArray()
+        Summary     = $summaryText
     }
 }
 
