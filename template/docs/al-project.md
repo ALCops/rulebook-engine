@@ -102,7 +102,7 @@ Sources: [compiler-ruleset-internals.md section 9](https://github.com/ALCops/rul
 
 ## 5. Exceptions
 
-An exception is an entry in `rules` of the stage's file. A downloaded skeleton has no `rules` property; add `"rules": [ ... ]` after `includedRuleSets` with your first exception:
+An exception is an entry in `rules` of the stage's file. A downloaded skeleton has no `rules` property; add `"rules": [ ... ]` after `includedRuleSets`, with a comma at the end of the `includedRuleSets` line, with your first exception:
 
 ```json
 { "id": "LC0015", "action": "None", "justification": "Legacy table pattern, tracked in issue 42" }
@@ -148,7 +148,7 @@ VS Code does not re-fetch a ruleset by itself and shows no hint that it changed.
 | A rule is still reported after adding it to `suppressWarnings` | The endpoint lists the id (section 6). | Add an exception to `rules` of the stage's file. |
 | An exception has no effect | It is in another stage's file, or VS Code has not re-read the file. | Put it in the file the consumer points at (section 4), then Reload Window. |
 | `{BASEURL}` appears in the include path | The file came from the `skeletons/` folder of the repository, not from the published site. | Download it again from `<baseUrl>/skeletons/` or with the init script. |
-| VS Code shows "Array has too few items. Expected 1 or more." on `"rules": []` | A skeleton downloaded before the skeletons dropped the empty `rules` array; the AL extension's schema wants at least one rule. | Harmless. Remove the `"rules": []` line (and the comma before it), or download the skeletons again. |
+| VS Code shows "Array has too few items. Expected 1 or more." on `"rules": []` | A skeleton downloaded before the skeletons dropped the empty `rules` array; the AL extension's schema wants at least one rule. | Harmless. Remove the `"rules": []` line (and the comma before it), or download the skeletons again (copy your exceptions first: `-Force` overwrites every stage's file). |
 | The init script stops with "is not published" | The level is not in your rulebook, or it is spelled differently. | Use one of the levels the message lists. |
 | The init script says `rulebook.json` is missing | The site was published before rulebook.json existed, or `-BaseUrl` is wrong. | Check `-BaseUrl`; run the Publish workflow of your rulebook once. |
 
