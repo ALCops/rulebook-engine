@@ -39,7 +39,11 @@ $script:ImplementedTargets = @('pages', 'dist-repo')
 # The targets of the settings schema that are not implemented yet, with their backlog issues.
 $script:PendingTargets = [ordered]@{
     'azure-blob' = 'https://github.com/ALCops/rulebook-engine/issues/56'
-    'gist'       = 'https://github.com/ALCops/rulebook-engine/issues/57'
+}
+# The targets of the settings schema that will not be implemented and are deprecated, with their decision record (D62);
+# the first release after the deprecation date removes the value from the schema and the entry here.
+$script:DroppedTargets = [ordered]@{
+    'gist' = 'https://github.com/ALCops/rulebook-engine/blob/main/docs/adr/0062-the-gist-publish-target-is-dropped-through-a-dated-deprecation.md'
 }
 
 #region Internal helpers
@@ -122,7 +126,7 @@ function Resolve-RulebookPublishTarget {
     <#
     .SYNOPSIS
     The publish target: -Override when set, else settings.publish.target, else pages. Returns pages or dist-repo;
-    throws for a target that is not implemented yet, with its backlog issue.
+    throws for a target that is not implemented yet, with its backlog issue, and for the deprecated gist, with D62.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -132,6 +136,9 @@ function Resolve-RulebookPublishTarget {
     if ($target -cin $script:ImplementedTargets) { return $target }
     if ($script:PendingTargets.Contains($target)) {
         throw "Publish target '$target' is not implemented yet; see $($script:PendingTargets[$target]). Use publish.target 'pages' in $($script:SettingsPath) until then."
+    }
+    if ($script:DroppedTargets.Contains($target)) {
+        throw "Publish target '$target' is not implemented and is deprecated; see $($script:DroppedTargets[$target]). Use publish.target 'pages' or 'dist-repo' in $($script:SettingsPath)."
     }
     throw "Unknown publish target '$target'; allowed are pages, dist-repo, azure-blob and gist (pages and dist-repo are implemented)."
 }

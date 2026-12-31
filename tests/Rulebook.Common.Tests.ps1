@@ -424,3 +424,32 @@ Describe 'Test-RulebookSchema' {
         InModuleScope Rulebook.Common { $script:SchemaCache.Count } | Should-Be ($before + 1)
     }
 }
+
+Describe 'Get-RulebookDeprecation' {
+    It 'lists the registry with old form, instruction, date and decision (D62)' {
+        $all = @(Get-RulebookDeprecation)
+        @($all | ForEach-Object Id) | Should-BeCollection @('publish-target-gist', 'publish-gist-id')
+        foreach ($entry in $all) {
+            $entry.Date | Should-MatchString '^\d{4}-\d{2}-\d{2}\z'
+            $entry.Decision | Should-Be 'D62'
+            [string]::IsNullOrEmpty($entry.Old) | Should-BeFalse
+            [string]::IsNullOrEmpty($entry.Instruction) | Should-BeFalse
+        }
+    }
+
+    It 'warns before the date with the replacement and the date' {
+        $entry = Get-RulebookDeprecation -Id 'publish-target-gist' -Today ([datetime]'2027-01-15')
+        $entry.Date | Should-Be '2027-06-30'
+        $entry.Expired | Should-BeFalse
+        $entry.Message | Should-Be "publish.target 'gist' is deprecated; use publish.target 'pages' or 'dist-repo'. After 2027-06-30 it is an error."
+    }
+
+    It 'keeps the warning on the date itself and expires the day after' {
+        (Get-RulebookDeprecation -Id 'publish-gist-id' -Today ([datetime]'2027-06-30T23:59:00')).Expired | Should-BeFalse
+        (Get-RulebookDeprecation -Id 'publish-gist-id' -Today ([datetime]'2027-07-01')).Expired | Should-BeTrue
+    }
+
+    It 'throws for an id the registry does not have' {
+        { Get-RulebookDeprecation -Id 'nothing' } | Should-Throw -ExceptionMessage "*Unknown deprecation 'nothing'*"
+    }
+}

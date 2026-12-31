@@ -27,6 +27,12 @@ $script:PathTextPattern = '^[A-Za-z0-9][A-Za-z0-9._/-]*\z'
 $script:JsonSchemaNetTested = '7.4.0'
 $script:SchemaCache = $null      # Dictionary[string, Json.Schema.JsonSchema], key = full path, ordinal
 $script:SchemaOptions = $null    # one Json.Schema.EvaluationOptions: OutputFormat List, Fetch through the cache
+# The deprecation registry (D53, releasing.md section 5): every deprecated form with the instruction that replaces it,
+# the last day it is a warning (UTC) and the decision. The first release after the date removes the form and its entry.
+$script:Deprecations = @(
+    [pscustomobject]@{ Id = 'publish-target-gist'; Old = "publish.target 'gist'"; Instruction = "use publish.target 'pages' or 'dist-repo'"; Date = '2027-06-30'; Decision = 'D62' }
+    [pscustomobject]@{ Id = 'publish-gist-id'; Old = 'publish.gistId'; Instruction = 'remove it, no publish target reads it'; Date = '2027-06-30'; Decision = 'D62' }
+)
 
 #region Internal helpers
 
@@ -393,9 +399,42 @@ function Get-RulebookDocsUrl {
     return $script:DocsUrl -f (ConvertTo-TemplateRef (Resolve-RulebookRef $Ref)), $Page
 }
 
+function Get-RulebookDeprecation {
+    <#
+    .SYNOPSIS
+    The deprecation registry (D53): every deprecated form, or the one named by -Id, with its message and whether its
+    date has passed.
+    .DESCRIPTION
+    Returns { Id, Old, Instruction, Date ('yyyy-MM-dd', the last day the form is a warning), Decision, Message,
+    Expired }. Message reads "<Old> is deprecated; <Instruction>. After <Date> it is an error." (releasing.md
+    section 5). Expired is true once -Today (default: now, UTC) is after Date: the caller then reports an error instead
+    of a warning. An unknown -Id throws.
+    #>
+    [CmdletBinding()]
+    param([string]$Id, [datetime]$Today = [datetime]::UtcNow)
+    $entries = @($script:Deprecations)
+    if ($PSBoundParameters.ContainsKey('Id')) {
+        $entries = @($entries | Where-Object Id -CEQ $Id)
+        if ($entries.Count -eq 0) { throw "Unknown deprecation '$Id'; known are $(@($script:Deprecations | ForEach-Object Id) -join ', ')." }
+    }
+    foreach ($entry in $entries) {
+        $last = [datetime]::ParseExact($entry.Date, 'yyyy-MM-dd', [cultureinfo]::InvariantCulture)
+        [pscustomobject]@{
+            PSTypeName  = 'Rulebook.Deprecation'
+            Id          = $entry.Id
+            Old         = $entry.Old
+            Instruction = $entry.Instruction
+            Date        = $entry.Date
+            Decision    = $entry.Decision
+            Message     = "$($entry.Old) is deprecated; $($entry.Instruction). After $($entry.Date) it is an error."
+            Expired     = $Today.Date -gt $last
+        }
+    }
+}
+
 #endregion
 
 Export-ModuleMember -Function @(
-    'ConvertFrom-JsonElement', 'Get-OrdinalMap', 'Get-OrdinalSet', 'Get-RulebookDocsUrl', 'Get-RulebookEngineRef', 'Get-RulebookSchemaUrl',
+    'ConvertFrom-JsonElement', 'Get-OrdinalMap', 'Get-OrdinalSet', 'Get-RulebookDeprecation', 'Get-RulebookDocsUrl', 'Get-RulebookEngineRef', 'Get-RulebookSchemaUrl',
     'Get-RulebookScriptUrl', 'Invoke-Git', 'Test-RulebookSchema'
 )

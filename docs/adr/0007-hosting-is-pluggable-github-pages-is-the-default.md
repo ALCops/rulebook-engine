@@ -1,6 +1,6 @@
 # D7. Hosting is pluggable, GitHub Pages is the default
 
-- **Status:** Accepted
+- **Status:** Partly superseded by D62 (2026-12-31)
 - **Date:** 2026-09-29
 
 - **Decision:** the publish action supports GitHub Pages (default), a public dist repository served through `raw.githubusercontent.com`, Azure Blob Storage and a Gist. Pages is the documented path.

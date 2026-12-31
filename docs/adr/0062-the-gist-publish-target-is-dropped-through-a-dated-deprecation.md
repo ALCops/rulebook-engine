@@ -1,0 +1,23 @@
+# D62. The gist publish target is dropped through a dated deprecation
+
+- **Status:** Accepted
+- **Date:** 2026-12-31
+
+- **Decision:** Rulebook does not implement the `gist` publish target; `publish.target: gist` and `publish.gistId` are deprecated until 2027-06-30, Validate warns about both with that date on every run, the Publish action keeps failing the target as not implemented, and the first release after the date removes the value and the key from the settings schema.
+- **Rationale:** decided in the interview of 2026-12-31 on [#57](https://github.com/ALCops/rulebook-engine/issues/57).
+  - **The URL scheme does not fit.** A gist has no folders: every file sits at `https://gist.githubusercontent.com/<user>/<id>/raw/<file>`. The published set has `rulesets/<level>.<stage>.ruleset.json` and `skeletons/<level>.<stage>.ruleset.json` with the same leaf name, so the gist would need its own names (a `skeleton.` prefix) or no skeletons at all, and its `baseUrl` would lose the `/rulesets/` segment that the skeleton rendering and section 6.1 of ARCHITECTURE.md build on. Either way one target would carry a second URL layout through the generator, the skeletons, the site links and the reachability check.
+  - **Nobody needs it.** The gist is tied to one personal account, has no custom domain and no CI, and was documented as the smallest option (D7 already rejected it as the default for the same reasons). An organization that cannot use Pages has `dist-repo` ([#55](https://github.com/ALCops/rulebook-engine/issues/55)), which serves the same layout from `raw.githubusercontent.com` on any plan with a private rulebook repository.
+  - **A dated deprecation, not a removal.** Removing `gist` from the closed settings schema would turn a settings file that validates today into an error, which the compatibility promise of [releasing.md](../releasing.md) section 4 forbids without a deprecation (D53). The value has never published anything, so honouring the old form (step 1 of releasing.md section 5) is the "not implemented" error that Publish already gives.
+  - **The date.** D53 and releasing.md section 5 ask for at least one release and some months. 2027-06-30 is six months after the release that starts the deprecation (the next one after `v1.0.0-beta.11`), so an organization that runs the update on its own schedule sees the warning on several Validate runs first.
+- **Rejected:**
+  - **Implement the gist with prefixed skeleton names** (`skeleton.strict.ci.ruleset.json` beside the endpoints, `baseUrl` without `/rulesets/`): a second URL layout in the generator, the skeleton rendering, the site and the check, for a target bound to one person's account.
+  - **Implement the gist without skeletons:** the AL project setup (WP06) would have no download link for those organizations, and the published set would differ per target.
+  - **Remove the value from the schema now:** breaks a settings file that validates today without the warning and the date that D53 promises.
+  - **Keep the value in the schema for good, with the "not implemented" error:** a setting that can never work stays in the schema, the docs and the target table forever.
+- **Consequences:**
+  - The first deprecation brings what releasing.md section 5 names: the registry and its helper `Get-RulebookDeprecation` in `Rulebook.Common` (each entry has the old form, the instruction, the date and the decision; the helper returns the message "`<old>` is deprecated; `<instruction>`. After `<date>` it is an error." and whether the date has passed), the user page `template/docs/deprecations.md`, and a `Deprecations:` line in `RELEASENOTES.md`.
+  - Validate (C5) reports `publish.target` `gist` and a present `publish.gistId` as two findings, warnings until 2027-06-30 and errors after it. They do not block the generator: the rest of the checks and the regeneration check run as before.
+  - The Publish action's error for `gist` names D62 and points at `pages` and `dist-repo` instead of #57. `azure-blob` ([#56](https://github.com/ALCops/rulebook-engine/issues/56)) stays a pending target.
+  - The first release after 2027-06-30 removes `gist` from the `publish.target` enum and `gistId` (with its `if`/`then`) from the schema, deletes the `gist` schema fixtures, the pending-target entry and the registry entries, and says so in its release line.
+  - D7 is partly superseded: the publish action supports Pages, a dist repository and Azure Blob Storage, not a gist.
+- **Affects:** [#57](https://github.com/ALCops/rulebook-engine/issues/57); D7 (the target list), D53 (the deprecation route it uses for the first time), [#55](https://github.com/ALCops/rulebook-engine/issues/55) (the replacement for organizations without Pages).
