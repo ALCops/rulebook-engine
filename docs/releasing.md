@@ -106,6 +106,8 @@ The deploy authenticates as a GitHub App owned by the ALCops organization and pu
 
 The rulesets are created with `gh api --method POST repos/<owner>/<repo>/rulesets --input <file>.json`; a change to an existing one is a PUT of the full ruleset as a GET returns it (`gh api repos/ALCops/rulebook/rulesets/24422193`). The CONTRIBUTING section 6 table records what is applied.
 
+**The keep list.** `tools/deploy/keep.txt` holds `LICENSE` only: the one file of `ALCops/rulebook` that is the template repository's own and not an organization's. `.gitattributes` and `.editorconfig` ship in `template/` since [#107](https://github.com/ALCops/rulebook-engine/issues/107) and the update owns them (overwrite, kind `repository-config`, [update-mechanics.md](reference/update-mechanics.md) section 1), so an organization's next update refreshes them; before, the deploy kept the template repository's copies, which an organization got only from "Use this template". A file added to the template repository by hand is deleted by the next deploy unless it is on the keep list.
+
 **The switch from D52 (2026-10-11).** Under D52 the template's default branch was `v1`, protected by `protect-release` (24876041), and the canary followed `@main`. The switch is applied with the live run of #104 after its merge, on 2026-10-11, by an organization owner and in this order, after the first refresh (which creates `preview` from `main`):
 
 1. `gh api --method PATCH repos/ALCops/rulebook -f default_branch=main`: `protect-main` (24422193) targets `~DEFAULT_BRANCH`, so from then on it protects `main`.
