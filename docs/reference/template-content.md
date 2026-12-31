@@ -19,7 +19,7 @@ What `template/` holds, where each file comes from, and how to regenerate it aft
 
 ## 1. Files
 
-101 files: 69 written by hand (16, plus the 18 pages and 2 images of `docs/` and the 33 files of `site/`), 32 generated. The class is what the update workflow does with the file in an organization repository ([ARCHITECTURE.md](../ARCHITECTURE.md) section 7.3).
+102 files: 70 written by hand (16, plus the 19 pages and 2 images of `docs/` and the 33 files of `site/`), 32 generated. The class is what the update workflow does with the file in an organization repository ([ARCHITECTURE.md](../ARCHITECTURE.md) section 7.3).
 
 | Path | Class | Origin |
 |---|---|---|
