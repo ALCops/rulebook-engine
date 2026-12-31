@@ -217,3 +217,4 @@ gh label create skip-changelog -R ALCops/rulebook-engine --color cfd3d7 --descri
 - Reviewed before merge: by another maintainer, or by an automated code review whose outcome is recorded in the PR body. The ruleset requires no approval, so this rule is kept by convention.
 - Work found on the way becomes its own issue through the *Task or spin-off* form, linked from the originating issue; it is not added to the current pull request.
 - The [definition of done](README.md#definition-of-done) in the README applies.
+- An unattended run of the board (`/board-loop`, [.claude/skills/board-loop/SKILL.md](.claude/skills/board-loop/SKILL.md)) follows the same rules: it opens the pull request, records the automated review in the body and squash-merges it once the checks are green; the maintainer reviews the merged pull requests.

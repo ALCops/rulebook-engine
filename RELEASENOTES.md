@@ -1,5 +1,9 @@
 # Release notes
 
+## v1.0.0-beta.11
+
+- Engine: a board loop skill (`.claude/skills/board-loop/`) that works through the Rulebook v1 board unattended, one issue per tick with an executor, an automated review and a squash merge, and files what it cannot settle as issues for the maintainer; a `CLAUDE.md` with the sibling layout and the conventions ([#169](https://github.com/ALCops/rulebook-engine/pull/169))
+
 ## v1.0.0-beta.10
 
 - Differences view: every stage grid gets a **Default** column with the analyzer default of each rule (`None` with an `off` badge for a rule the analyzer turns off by default, a dash for an id outside the catalog), and an **Only differences** filter keeps the rows where a level changes the action from the column to its left and dims the actions that repeat it, with `#diff=1` kept by the stage links; the popover of an override or quarantine cell says what the cell would be without it; the comparison is computed when the site is built (D61); `site/` changes, so an organization that edited a site file finds it under "Skipped: local changes" of the update ([#164](https://github.com/ALCops/rulebook-engine/pull/164))

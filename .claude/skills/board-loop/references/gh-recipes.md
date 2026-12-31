@@ -1,0 +1,119 @@
+# gh recipes for the board loop
+
+Every id and name comes from `config.json` (`$P` = `project.id`, `$ST` = `project.fields.status.id`, `$SZ` = `project.fields.size.id`, `$OR` = `project.fields.order.id`, `$R` = `issues.repository`). The `gh` token needs the scopes `repo`, `workflow`, `project` and `read:org`. Run `gh` through the Bash tool except where a recipe says PowerShell.
+
+## R0. The current run issue
+
+```sh
+gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body,createdAt \
+  --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t)}'
+```
+
+No output means no current run. (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
+
+Create one: `gh api repos/$R/issues -f title="Loop run <yyyy-mm-dd>" -F body=@<file> -f 'labels[]=loop-run'` (the body from the *Run summary* template; no board placement).
+
+## R1. Board items
+
+```sh
+gh project item-list <project.number> --owner <organization> --format json --limit 500
+```
+
+Each item has `id`, `status`, `order` (absent when unset), `size`, `labels`, `title`, `content.number`, `content.repository`, `content.type`, `content.url`. The issue's own state, labels, `createdAt`, `author_association` and sub-issue counts come from `gh api repos/$R/issues/<n> --jq '{state, labels: [.labels[].name], created_at, author_association, parent_issue_url, sub_issues_summary}'`; `gh issue list -R $R --state open --limit 500 --json number,labels,createdAt` gives state, labels and dates for all open issues in one call. Comments with their trust: `gh api repos/$R/issues/<n>/comments --jq '.[] | {user: .user.login, author_association, body}'`. Sub-issues: `gh api repos/$R/issues/<n>/sub_issues`; the parent is the `parent_issue_url` field of the issue (`.parent` is always null).
+
+## R2. CI on the default branch
+
+```sh
+gh run list -R <owner/repo> --workflow <ciWorkflow> --branch <defaultBranch> --limit 3 --json databaseId,status,conclusion,headSha,createdAt
+```
+
+A run that is `queued` or `in_progress` is waited for: `gh run watch <databaseId> -R <owner/repo> --exit-status` in the background (up to 30 minutes). The gate is the newest `completed` run: green means `success`. A repository without `ciWorkflow` (null), or an empty list because the workflow never ran on that branch, has no gate.
+
+## R3. Board status of an item
+
+The item id: from R1 (`id` of the item whose `content.number` matches), or `gh project item-add <number> --owner <org> --url <issue url> --format json --jq .id` for an issue that is not on the board yet.
+
+```sh
+gh project item-edit --project-id $P --id <item> --field-id $ST --single-select-option-id <status option> --format json --jq .id
+gh project item-edit --project-id $P --id <item> --field-id $SZ --single-select-option-id <size option> --format json --jq .id
+gh project item-edit --project-id $P --id <item> --field-id $OR --number <order> --format json --jq .id
+```
+
+## R4. The run issue body
+
+Read, change, write back the whole body (the Items table gets a row per item; the row's outcome column is rewritten when the item ends):
+
+```sh
+gh api repos/$R/issues/<run> --jq .body > <file>     # PowerShell: join the lines before writing
+gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
+```
+
+## R5. File an issue (spin-off or question) and place it
+
+`gh issue create` cannot set the issue type; use the REST call:
+
+```sh
+gh api repos/$R/issues -f title="<title>" -F body=@<file> -f type=<issues.taskType> -f 'labels[]=<spin-off | needs-input>' -f 'labels[]=<labels.size of filed.size>' --jq '[.number,.id,.html_url]|@tsv'
+item=$(gh project item-add <project.number> --owner <org> --url <url> --format json --jq .id)
+# then R3: status Todo, size filed.size, order filed.order
+```
+
+Link it from the originating issue with a comment (templates *Parked* or *Spin-off filed*). A sub-issue relation: `gh api --method POST repos/$R/issues/<parent>/sub_issues -F sub_issue_id=<database id of the child>` (the `id` field of the create response, not the number).
+
+## R6. The pull request
+
+```sh
+gh pr list -R <owner/repo> --state all --limit 100 --json number,headRefName,state,isDraft,isCrossRepository,url,body --jq '[.[] | select((.headRefName | startswith("loop/<n>-")) and (.isCrossRepository | not))]'   # resume: merged pull requests have no branch any more; a fork's pull request never counts; before creating: reuse an open one
+git -C <worktree> push -u origin <branch>
+gh pr create -R <owner/repo> --head <branch> --base <defaultBranch> --draft --title "<release line>" --body-file <file>
+```
+
+The title reads as a release line (CONTRIBUTING section 7 of the engine). The repository has no CI on a pushed branch until the pull request exists.
+
+## R7. The pull request body
+
+`gh pr edit` fails on these repositories (a Projects classic deprecation error). Use:
+
+```sh
+gh api -X PATCH repos/<owner/repo>/pulls/<n> -F body=@<file>
+gh pr ready <n> -R <owner/repo>            # and: gh pr ready --undo <n>
+gh pr checks <n> -R <owner/repo> --watch --fail-fast    # run in the background; the harness notifies on exit; "no checks reported" on a repository without ciWorkflow is green
+```
+
+## R8. Squash-merge
+
+`gh pr merge` through the Bash tool hangs on an interactive prompt. Use the PowerShell tool, with the body in a single-quoted here-string:
+
+```powershell
+$env:GH_PROMPT_DISABLED = '1'
+$body = @'
+<pull request body>
+
+Co-Authored-By: <the merging model's trailer>
+'@
+gh pr merge <n> -R <owner/repo> --squash --subject '<title> (#<n>)' --body $body
+```
+
+`--auto` is not allowed on the engine repository. The engine's ruleset requires the checks `test`, `validate-action`, `publish-action`, `update-action`, `scan-action`, `changerule-action` and `applychangeset-action` green and a pull request; no approval.
+
+## R9. Comments and labels
+
+```sh
+gh issue comment <n> -R $R --body-file <file>
+gh issue edit <n> -R $R --add-label <label>      # --remove-label
+gh issue close <n> -R $R --reason "not planned"   # only when a trusted Clarifications comment says so
+gh api repos/$R/issues/<n> --jq .author_association   # OWNER, MEMBER, CONTRIBUTOR, NONE: trust per config.trustedAuthors
+```
+
+## R10. Live-run repository
+
+Run `gh repo create --clone` from inside the scratch folder: it clones into the current directory.
+
+```sh
+gh repo create <owner>/<name> --template <liveRuns.template> --public --clone
+gh api --method POST repos/<owner>/<name>/pages -f build_type=workflow
+gh workflow run <file> -R <owner>/<name> --ref main -f <input>=<value>
+gh run list -R <owner>/<name> --limit 5 --json name,status,conclusion,url
+```
+
+A workflow file must be on the default branch before `gh workflow run` finds it (HTTP 404 otherwise). An issue created with `GITHUB_TOKEN` triggers no workflow. The App secret (`GHTOKENWORKFLOW`) is a card for the maintainer; a `workflow_dispatch` throwaway with `GITHUB_TOKEN` can stand in for a step the App would do when the step needs no cross-repository write.
