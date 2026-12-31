@@ -5,7 +5,7 @@
 - Engine: a board loop skill (`.claude/skills/board-loop/`) that works through the Rulebook v1 board unattended, one issue per tick with an executor, an automated review and a squash merge, and files what it cannot settle as issues for the maintainer; a `CLAUDE.md` with the sibling layout and the conventions ([#169](https://github.com/ALCops/rulebook-engine/pull/169))
 - Skeletons: no empty rules array, so VS Code shows no AL extension schema warning on a new `.rulebook` file; `skeletons/` changes, so the update pull request regenerates every skeleton, and files already in your AL projects stay valid ([#171](https://github.com/ALCops/rulebook-engine/pull/171))
 - Engine: Dependabot keeps the template's workflow action tags current, and the Template suite fails when they differ from the engine's ([#173](https://github.com/ALCops/rulebook-engine/pull/173))
-- Template: `.gitattributes` and `.editorconfig` ship in `template/` and the update owns them, so an organization's next update adds them where they are missing and reverts a hand edit; the deploy keeps only `LICENSE` ([#107](https://github.com/ALCops/rulebook-engine/issues/107))
+- Template: ship .gitattributes and .editorconfig as files the update owns, and the deploy keeps only LICENSE. An organization's next update adds them where they are missing and replaces a hand-edited copy, including your own lines in the root `.gitattributes` (Git LFS, linguist), with no setting to keep them ([#174](https://github.com/ALCops/rulebook-engine/pull/174))
 
 ## v1.0.0-beta.10
 

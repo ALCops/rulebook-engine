@@ -1010,7 +1010,12 @@ function Get-RulebookUpdatePlan {
         if ($newSet.Contains($path) -or $path -cin $unused -or -not $orgSet.Contains($path)) { continue }
         $class = Get-RulebookFileClass -Path $path -TemplatePaths @($path) -Settings $settings
         if ($class.Class -cin 'overwrite', 'customizable') {
-            $notes.Add("The template no longer ships $path; list it in unusedRulebookFiles to remove it.")
+            if ($path.Contains('/')) {
+                $notes.Add("The template no longer ships $path; list it in unusedRulebookFiles to remove it.")
+            } else {
+                # The schema pattern of unusedRulebookFiles needs a '/', so a root file (.gitattributes, .editorconfig) cannot be listed (#107).
+                $notes.Add("The template no longer ships $path; the update leaves it in place (unusedRulebookFiles cannot list a file at the root), so delete it by hand if you no longer want it.")
+            }
         }
     }
 

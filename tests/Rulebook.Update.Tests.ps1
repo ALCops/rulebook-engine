@@ -591,6 +591,18 @@ Describe 'Get-RulebookUpdatePlan: variants' {
         @($edited.Changes | Where-Object File -CEQ '.editorconfig') | Should-BeCollection @()
     }
 
+    It 'keeps a root file the template dropped with a note that does not point at unusedRulebookFiles, which cannot list it (#107)' {
+        $installed = Get-TestFolder
+        Copy-FixtureTree -Source $v1 -Destination $installed
+        Write-FixtureText -Path (Join-Path $installed '.editorconfig') -Text "root = true`n"
+        $root = Copy-Org
+        Write-FixtureText -Path (Join-Path $root '.editorconfig') -Text "root = true`n"
+        $plan = Get-Plan -Org $root -Installed $installed
+        @($plan.Changes | Where-Object File -CEQ '.editorconfig') | Should-BeCollection @()
+        $plan.Notes | Should-ContainCollection @('The template no longer ships .editorconfig; the update leaves it in place (unusedRulebookFiles cannot list a file at the root), so delete it by hand if you no longer want it.')
+        @($plan.Notes | Where-Object { $_ -like '*.editorconfig; list it in unusedRulebookFiles*' }) | Should-BeCollection @()
+    }
+
     It 'removes a shipped file listed in unusedRulebookFiles and the template dropped' {
         $plan = Get-Plan -Org (Copy-Org -WithLegacy)
         Assert-ItemPresent -Actual (Get-ChangeList $plan) -Expected @('deleted .github/workflows/Legacy.yaml', 'deleted site/layouts/legacy.html')
