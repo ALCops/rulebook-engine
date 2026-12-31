@@ -235,6 +235,21 @@ function Test-SettingsFile {
         $null = Test-SchemaFile -Context $Context -Path $path -Schema 'rulebook-settings.schema.json' -Rule C5 -Blocking
     }
     $unused = [string[]]@(if ($raw['unusedRulebookFiles'] -is [System.Collections.IList]) { $raw['unusedRulebookFiles'] | ForEach-Object { [string]$_ } })
+    $valid = ($Context.Findings.Count -eq $before)
+    # Deprecated settings (D53, D62): a warning until the date, an error after it; never blocking, and after $valid,
+    # so a deprecation alone neither skips a check nor the regeneration.
+    $publish = $raw['publish']
+    if ($publish -is [System.Collections.IDictionary]) {
+        $deprecated = @(
+            if ($publish['target'] -ceq 'gist') { 'publish-target-gist' }
+            if ($publish.Contains('gistId')) { 'publish-gist-id' }
+        )
+        foreach ($id in $deprecated) {
+            $deprecation = Get-RulebookDeprecation -Id $id
+            $severity = if ($deprecation.Expired) { 'error' } else { 'warning' }
+            Add-Finding -Context $Context -Rule C5 -Severity $severity -File $path -Message $deprecation.Message
+        }
+    }
     return [pscustomobject]@{
         Levels       = $levels
         Stages       = $stages
@@ -242,7 +257,7 @@ function Test-SettingsFile {
         LevelSlugs   = [string[]]@($levels | ForEach-Object Slug)
         TwinsSetting = $twinsSetting
         Unused       = $unused
-        Valid        = ($Context.Findings.Count -eq $before)
+        Valid        = $valid
     }
 }
 

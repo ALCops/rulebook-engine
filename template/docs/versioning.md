@@ -50,12 +50,12 @@ You can follow it too: set `templateUrl` to end in `@preview` and run the update
 
 ## 5. No major versions: deprecations
 
-The template has no major versions to move between. No deprecation exists today; the warning below appears with the first one. When something has to change in a way your repository would notice (a settings key renamed or removed, a file changing its class, the layout of the published URLs, the secret), it goes through a deprecation:
+The template has no major versions to move between. The deprecations in effect are listed by date in [deprecations.md](deprecations.md). When something has to change in a way your repository would notice (a settings key renamed or removed, a file changing its class, the layout of the published URLs, the secret), it goes through a deprecation:
 
 1. The release that starts it keeps the old form working and says so under "Deprecations" in its release notes, with the replacement and a date some months away.
 2. From that release on, every run that meets the old form prints a warning annotation naming the replacement and the date. Validate shows it on your pull requests.
 3. You make the change the warning names, at a time that suits you before the date.
-4. The first release after the date turns the warning into an error that still names the replacement.
+4. From the day after the date the warning is an error that still names the replacement, and a later release removes the old form.
 
 So the only thing to watch is the warnings and the "Deprecations" lines of the update pull requests. The engine's `@v1` in your workflows stays; you do not edit `uses:` lines for a release.
 

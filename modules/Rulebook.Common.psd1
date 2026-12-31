@@ -12,6 +12,7 @@
         'ConvertFrom-JsonElement'
         'Get-OrdinalMap'
         'Get-OrdinalSet'
+        'Get-RulebookDeprecation'
         'Get-RulebookDocsUrl'
         'Get-RulebookEngineRef'
         'Get-RulebookSchemaUrl'

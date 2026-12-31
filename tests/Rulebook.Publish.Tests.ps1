@@ -398,11 +398,12 @@ Describe 'Resolve-RulebookPublishTarget' {
         Resolve-RulebookPublishTarget -Settings @{ publish = @{ target = 'pages' } } -Override 'dist-repo' | Should-Be 'dist-repo'
     }
 
-    It 'fails <Target> as not implemented with issue <Issue>' -ForEach @(
-        @{ Target = 'azure-blob'; Issue = 56 }
-        @{ Target = 'gist'; Issue = 57 }
-    ) {
-        { Resolve-RulebookPublishTarget -Settings @{ publish = @{ target = $Target } } } | Should-Throw -ExceptionMessage "*'$Target' is not implemented yet*issues/$Issue*"
+    It 'fails azure-blob as not implemented yet with issue 56' {
+        { Resolve-RulebookPublishTarget -Settings @{ publish = @{ target = 'azure-blob' } } } | Should-Throw -ExceptionMessage "*'azure-blob' is not implemented yet*issues/56*"
+    }
+
+    It 'fails gist as not implemented and deprecated, with D62 and the replacements' {
+        { Resolve-RulebookPublishTarget -Settings @{ publish = @{ target = 'gist' } } } | Should-Throw -ExceptionMessage "*'gist' is not implemented and is deprecated; see *docs/adr/0062-*. Use publish.target 'pages' or 'dist-repo'*"
     }
 
     It 'fails an unknown target' {

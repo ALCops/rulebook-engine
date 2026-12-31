@@ -419,7 +419,7 @@ Describe 'Publish.ps1 -Phase Stage' {
         Should-Invoke Invoke-PagesPreflight -Times 0 -Exactly
         $errors = @($run.Result.Annotations | Where-Object { $_.StartsWith('::error') })
         $errors.Count | Should-Be 2
-        $errors[0] | Should-BeLikeString "*Publish target 'gist' is not implemented yet*issues/57*"
+        $errors[0] | Should-BeLikeString "*Publish target 'gist' is not implemented and is deprecated*docs/adr/0062-*"
         $errors[1] | Should-BeLikeString '*baseUrl is empty*'
         $run.Summary | Should-MatchString '(?m)^- Publish target ''gist'''
         $run.Summary | Should-MatchString '(?m)^- baseUrl is empty'
@@ -567,7 +567,7 @@ Describe 'Publish.ps1 -Phase Stage' {
         $run.Result.Failure | Should-Be 'target'
         $errors = @($run.Result.Annotations | Where-Object { $_.StartsWith('::error') })
         $errors.Count | Should-Be 1
-        $errors[0] | Should-BeLikeString "*Publish target 'gist' is not implemented yet*"
+        $errors[0] | Should-BeLikeString "*Publish target 'gist' is not implemented*"
         Should-Invoke Invoke-PagesPreflight -Times 0 -Exactly
     }
 

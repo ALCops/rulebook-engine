@@ -88,9 +88,9 @@ Publish checks before it deploys and after it deploys. Its message says what to 
 |---|---|---|
 | `dist-repo` | A separate public repository, through `raw.githubusercontent.com`, so the rulebook repository can stay private on any plan. | Available (below) |
 | `azure-blob` | Azure Blob Storage, after an OIDC login from the workflow. | Planned, [rulebook-engine#56](https://github.com/ALCops/rulebook-engine/issues/56) |
-| `gist` | A GitHub gist. Needs a decision on the URL scheme first, because a gist has no folders. | Planned, [rulebook-engine#57](https://github.com/ALCops/rulebook-engine/issues/57) |
+| `gist` | Nothing: a gist has no folders, so the target was never implemented. | Deprecated until 2027-06-30 ([deprecations.md](deprecations.md)); use `pages` or `dist-repo` |
 
-A planned target fails Publish with a link to its issue.
+A planned target fails Publish with a link to its issue; `gist` fails with a link to its decision, and Validate warns about it and about a `gistId` until the date.
 
 ### A separate public repository (`dist-repo`)
 

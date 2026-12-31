@@ -2,7 +2,7 @@
 
 How the Publish action gets an organization's endpoints to a URL the AL compiler can fetch, how to set up each target, what the action checks before and after the deploy, and what the live run showed. The design is in [ARCHITECTURE.md](../ARCHITECTURE.md) sections 7.2 and 9; the decision that Publish never commits is [D42](../adr/0042-publish-is-a-gate-and-never-commits.md).
 
-> **Status:** written by WP05 ([#7](https://github.com/ALCops/rulebook-engine/issues/7)). The `pages` target since WP05, the `dist-repo` target since [#55](https://github.com/ALCops/rulebook-engine/issues/55) (sections 8 and 9). `azure-blob` and `gist` are backlog: [#56](https://github.com/ALCops/rulebook-engine/issues/56) and [#57](https://github.com/ALCops/rulebook-engine/issues/57).
+> **Status:** written by WP05 ([#7](https://github.com/ALCops/rulebook-engine/issues/7)). The `pages` target since WP05, the `dist-repo` target since [#55](https://github.com/ALCops/rulebook-engine/issues/55) (sections 8 and 9). `azure-blob` is backlog ([#56](https://github.com/ALCops/rulebook-engine/issues/56)); `gist` will not be implemented and is deprecated until 2027-06-30 ([D62](../adr/0062-the-gist-publish-target-is-dropped-through-a-dated-deprecation.md), [#57](https://github.com/ALCops/rulebook-engine/issues/57)).
 
 ---
 
@@ -28,9 +28,9 @@ How the Publish action gets an organization's endpoints to a URL the AL compiler
 | `pages` (default) | `https://<owner>.github.io/<repo>/rulesets/...`, or a custom domain | Implemented |
 | `dist-repo` | `https://raw.githubusercontent.com/<owner>/<dist>/<branch>/rulesets/...` | Implemented ([#55](https://github.com/ALCops/rulebook-engine/issues/55), section 8) |
 | `azure-blob` | `https://<account>.blob.core.windows.net/<container>/rulesets/...` or the static website endpoint | Backlog, [#56](https://github.com/ALCops/rulebook-engine/issues/56) |
-| `gist` | `https://gist.githubusercontent.com/<user>/<id>/raw/<file>` | Backlog, [#57](https://github.com/ALCops/rulebook-engine/issues/57) |
+| `gist` | none | Deprecated until 2027-06-30, not implemented ([D62](../adr/0062-the-gist-publish-target-is-dropped-through-a-dated-deprecation.md)) |
 
-The settings schema accepts all four, so an organization's settings stay valid while a target is in the backlog. Publish fails a target that is not implemented with `Publish target '<target>' is not implemented yet; see <issue>`.
+The settings schema accepts all four, so an organization's settings stay valid while a target is in the backlog. Publish fails a target that is not implemented with `Publish target '<target>' is not implemented yet; see <issue>`. `gist` fails with `Publish target 'gist' is not implemented and is deprecated; see <D62>`, Validate warns about `publish.target` `gist` and a `publish.gistId` with the date (C5), and the first release after 2027-06-30 removes both from the schema (D62).
 
 Every target publishes the same files ([naming.md](naming.md) section 4): `index.html`, the levels x stages endpoints of `rulesets/` as committed, the skeletons with `{BASEURL}` rendered, `rulebook.json` (since WP06 with the levels and stages, D43, which the init script `scripts/Get-RulebookSkeletons.ps1` reads; since WP14 the full site data of [dashboard.md](../dashboard.md) section 5) and `catalog/diagnostics.json`. With `site.enabled` the boolean `true` the dashboard site replaces the plain `index.html` and adds `stages/`, `levels/`, `rules/`, `setup/`, `css/` and `js/` ([dashboard.md](../dashboard.md) section 4); a target that cannot serve HTML keeps the plain page with a warning. A file that is no longer staged (a removed stage or level, a stray file in `rulesets/`) is not published; on Pages a deploy replaces the whole site, and on `dist-repo` the commit replaces the whole branch, so it disappears with the next run.
 
@@ -224,6 +224,5 @@ So the raw cache is observable: a URL fetched less than 300 s before a push keep
 | Target | Open points | Issue |
 |---|---|---|
 | `azure-blob` | OIDC login, static website (`$web`) or a container with anonymous read, deleting stale blobs (`upload-batch` does not), content types, the anti-SSRF policy against Azure hosts. | [#56](https://github.com/ALCops/rulebook-engine/issues/56) |
-| `gist` | No folders: `rulesets/strict.ci.ruleset.json` and `skeletons/strict.ci.ruleset.json` collide, so the URL scheme needs a decision before any code. | [#57](https://github.com/ALCops/rulebook-engine/issues/57) |
 
-Each issue carries the acceptance criterion moved from #7: a documented, tested manual run, and removal of a file from the published location. For `dist-repo` that run is section 9.
+Each issue carries the acceptance criterion moved from #7: a documented, tested manual run, and removal of a file from the published location. For `dist-repo` that run is section 9. The `gist` target is not on this list: a gist has no folders, so `rulesets/strict.ci.ruleset.json` and `skeletons/strict.ci.ruleset.json` would collide, and [D62](../adr/0062-the-gist-publish-target-is-dropped-through-a-dated-deprecation.md) drops it instead of giving it a URL scheme of its own.

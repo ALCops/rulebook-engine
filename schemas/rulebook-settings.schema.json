@@ -67,12 +67,12 @@
       "type": "object",
       "required": ["target"],
       "properties": {
-        "target": { "enum": ["pages", "dist-repo", "azure-blob", "gist"] },
+        "target": { "description": "pages (the default) or dist-repo; azure-blob is not implemented yet (#56); gist is deprecated and leaves the schema after 2027-06-30 (D62).", "enum": ["pages", "dist-repo", "azure-blob", "gist"] },
         "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?![\\s\\S])" },
         "branch": { "type": "string", "minLength": 1 },
         "storageAccount": { "type": "string", "minLength": 1 },
         "container": { "type": "string", "minLength": 1 },
-        "gistId": { "type": "string", "minLength": 1 }
+        "gistId": { "description": "Deprecated with the gist target; leaves the schema after 2027-06-30 (D62).", "deprecated": true, "type": "string", "minLength": 1 }
       },
       "additionalProperties": false,
       "allOf": [
