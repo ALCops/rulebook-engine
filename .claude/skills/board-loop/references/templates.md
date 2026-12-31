@@ -13,9 +13,9 @@ Repositories: <owner/repo, ...>
 
 | Issue | Title | Outcome | Pull request | Notes |
 |---|---|---|---|---|
-| #<n> | <title> | in progress | | started <hh:mm> |
+| #<n> | <title> | in progress | | started <hh:mm>; repos: <engine, alcops.dev> |
 
-[Outcome becomes `merged`, `parked -> #<q>`, `skipped (<reason>)` or `interrupted`.]
+[Outcome becomes `merged`, `parked -> #<q>` or `skipped (<reason>)`; an item that still says `in progress` when a tick starts is resumed by the resume rule of SKILL.md step 1.]
 
 ## Filed
 
@@ -54,9 +54,19 @@ Reason: <no pickable item | run cap | CI on <repo> red | merge refused: <url> | 
 
 ## Review
 
-Automated code review (<reviewer model>, `code-review` at effort <effort>). Round 1: <m> must-fix, <s> should-fix; fixed <...>. Round 2: ... Targeted pass: ... Open: none | <finding and the evidence it is not a defect>.
+Automated code review (<reviewer model>, `code-review` at effort <effort>).
 
-[Written after every round (recipe R7), one line per round, so a resumed tick reads where the review stands; the last line says `Open: none` once the rounds ended without a must-fix.]
+Round 1: <m> must-fix, <s> should-fix.
+- must-fix `<file:line>` <finding> - fixed | open (<evidence>)
+- should-fix `<file:line>` <finding> - fixed | open (<reason>)
+
+Round 2: ...
+
+Targeted pass: pending | <result>
+
+Open: none | <finding and the evidence it is not a defect>
+
+[Written before the fixes of every round (recipe R7) and updated after them, so a resumed tick reads where the review stands; `Open: none` closes the rounds.]
 
 ## Not exercised
 
@@ -74,6 +84,8 @@ Closes #<issue> | Part of #<issue>
 ## Needs input (issue, type Task, label `needs-input`, Order and Size from `config.filed`)
 
 ```markdown
+Filed by the board loop.
+
 ### Found while working on
 
 #<origin> (<title>), board loop run of <yyyy-mm-dd>.
@@ -106,9 +118,11 @@ Recommendation: <number> because <reason>.
 Parked by the board loop on <yyyy-mm-dd>: <one line, the question or the cap>. Details and options in #<q>. Branch `<branch>`<, pull request <url> as a draft>. Remove the `needs-input` label once #<q> is answered; the loop then reads the answer on #<q> and resumes from the branch.
 ```
 
-## Spin-off (issue, type Task, label `spin-off`, Order and Size from `config.filed`)
+## Spin-off (issue, type Task, label `spin-off`, Order and Size from `config.filed`; plus `needs-input` when the origin has untrusted content)
 
 ```markdown
+Filed by the board loop.
+
 ### Found while working on
 
 #<origin> (<title>), board loop run of <yyyy-mm-dd>.

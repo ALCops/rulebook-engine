@@ -61,7 +61,8 @@
       ],
       "ciWorkflow": "ci.yml",
       "mergeMethod": "squash",
-      "headBranchDeletedOnMerge": true
+      "headBranchDeletedOnMerge": true,
+      "$comment": "ciWorkflow is the gate on the default branch (ci.yml runs on pushes to main) and the workflow whose jobs the ruleset requires on a pull request."
     },
     "ALCops/alcops.dev": {
       "path": "../alcops.dev",
@@ -75,11 +76,12 @@
       "checks": [
         "hugo --minify (build check; the repository has no tests or linters, its ci.yaml runs the build on every pull request)"
       ],
-      "ciWorkflow": "ci.yaml",
+      "ciWorkflow": "hugo.yaml",
       "mergeMethod": "squash",
       "headBranchDeletedOnMerge": true,
-      "$comment": "Merging into main publishes alcops.dev (hugo.yaml deploys on push to main); accepted in the interview of 2026-12-31, where alcops.dev got the same flow as the engine including the squash merge."
-    }
+      "$comment": "ciWorkflow is the gate on the default branch: hugo.yaml deploys the site on every push to main, so a red run means main is broken; pull requests are checked by ci.yaml (the build). Merging into main publishes alcops.dev; accepted in the interview of 2026-12-31, where alcops.dev got the same flow as the engine including the squash merge."
+    },
+    "$comment": "ciWorkflow: the workflow file whose newest completed run on the default branch must be green before an item starts (null, or no run yet: no gate); pull request checks are whatever the repository reports to gh pr checks."
   },
   "repoMap": {
     "$comment": "GitHub URL to the local checkout used as a read-only quick path. A missing folder is shallow-cloned into the session scratch folder; an existing one is never pulled, reset or checked out.",

@@ -27,7 +27,7 @@ Each item has `id`, `status`, `order` (absent when unset), `size`, `labels`, `ti
 gh run list -R <owner/repo> --workflow <ciWorkflow> --branch <defaultBranch> --limit 3 --json databaseId,status,conclusion,headSha,createdAt
 ```
 
-A run that is `queued` or `in_progress` is waited for: `gh run watch <databaseId> -R <owner/repo> --exit-status` in the background (up to 30 minutes). The gate is the newest `completed` run: green means `success`. A repository without `ciWorkflow` (null) has no gate.
+A run that is `queued` or `in_progress` is waited for: `gh run watch <databaseId> -R <owner/repo> --exit-status` in the background (up to 30 minutes). The gate is the newest `completed` run: green means `success`. A repository without `ciWorkflow` (null), or an empty list because the workflow never ran on that branch, has no gate.
 
 ## R3. Board status of an item
 
@@ -63,7 +63,7 @@ Link it from the originating issue with a comment (templates *Parked* or *Spin-o
 ## R6. The pull request
 
 ```sh
-gh pr list -R <owner/repo> --head <branch> --state all --json number,state,isDraft,url,body   # before creating: reuse an open one
+gh pr list -R <owner/repo> --state all --limit 100 --json number,headRefName,state,isDraft,url,body --jq '[.[] | select(.headRefName | startswith("loop/<n>-"))]'   # resume: merged pull requests have no branch any more; before creating: reuse an open one
 git -C <worktree> push -u origin <branch>
 gh pr create -R <owner/repo> --head <branch> --base <defaultBranch> --draft --title "<release line>" --body-file <file>
 ```

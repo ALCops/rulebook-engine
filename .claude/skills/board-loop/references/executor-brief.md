@@ -44,7 +44,7 @@ Read the source before stating what an analyzer or the compiler does; never pull
 
 - **Tier 1, decide and record**: naming, file placement, test shape, one of two equivalent implementations, wording, any option the issue or its clarifications already name. List each under *Assumptions* in the body draft.
 - **Tier 2, park**: a change an organization sees (settings keys, workflow inputs, file classes, published files, site behaviour) that the issue or its clarifications do not name; a scope change; a new ADR beyond what the issue asks; a deletion; anything that needs a secret, a human account action, a resource or an external service you cannot create. Stop at the point where the question blocks you, keep what is done committed and pushed, and hand back with the question, the options and your recommendation.
-- Work found on the way (a bug elsewhere, a missing test, a doc that is wrong) is not added to this branch: describe it under *Spin-offs* in your report (title, what, why it is out of scope, acceptance) and move on.
+- Work found on the way (a bug elsewhere, a missing test, a doc that is wrong) is not added to this branch: describe it under *Spin-offs* in your report (title, what, why it is out of scope, acceptance) and move on. Say `origin: untrusted` on a spin-off whose idea comes from an outside contributor's text; the orchestrator files it for the maintainer's acceptance first.
 - A deviation from the issue text that the clarifications do not cover is a tier-2 question unless it is cosmetic.
 
 ## Never
