@@ -328,14 +328,15 @@ function ConvertTo-TwinsJson {
 
 function ConvertTo-SkeletonJson {
     # A skeleton: one include of the endpoint with {BASEURL}, rendered by Publish into the published copy (WP05).
+    # No rules property: a skeleton has no project rule yet, and the AL extension's schema for *.ruleset.json warns
+    # on an empty rules array while the compiler reads a missing one as no rules (#65).
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$EndpointFile)
     $include = '{ "action": "Default", "path": ' + (ConvertTo-JsonString "{BASEURL}/rulesets/$EndpointFile") + ' }'
     return Join-JsonLine -Lines @(
         '{'
         '  "name": ' + (ConvertTo-JsonString $Name) + ','
         '  "description": ' + (ConvertTo-JsonString $script:SkeletonDescription) + ','
-        '  "includedRuleSets": [ ' + $include + ' ],'
-        '  "rules": []'
+        '  "includedRuleSets": [ ' + $include + ' ]'
         '}'
     )
 }
@@ -461,8 +462,9 @@ function New-RulebookSkeleton {
     Writes one skeletons/<level>.<stage>.ruleset.json per level and stage of the settings.
     .DESCRIPTION
     Each skeleton includes {BASEURL}/rulesets/<level>[.<stage>].ruleset.json (the default stage drops the suffix
-    in the endpoint name only) with action Default and has an empty rules array; name 'Rulebook <Level> / <Stage>'
-    with the settings casing, no $schema. Other *.ruleset.json files in the folder are deleted. Does not check
+    in the endpoint name only) with action Default and has no rules property (#65: the AL extension's schema warns on
+    an empty array; a project adds rules with its first exception); name 'Rulebook <Level> / <Stage>' with the
+    settings casing, no $schema. Other *.ruleset.json files in the folder are deleted. Does not check
     basedOn or twins; Update-RulebookEndpoints does. Same change reporting and -WhatIf as Build-RulebookBase.
     #>
     [CmdletBinding(SupportsShouldProcess)]

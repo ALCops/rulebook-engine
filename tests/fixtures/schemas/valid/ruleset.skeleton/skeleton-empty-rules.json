@@ -1,0 +1,6 @@
+{
+  "name": "Rulebook Strict / CI",
+  "description": "A skeleton written before #65, with the empty rules array the AL extension warns about; still valid.",
+  "includedRuleSets": [ { "action": "Default", "path": "https://contoso.github.io/rulebook/rulesets/strict.ci.ruleset.json" } ],
+  "rules": []
+}

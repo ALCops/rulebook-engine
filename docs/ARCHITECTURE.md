@@ -222,7 +222,7 @@ The schemas are in the engine under `schemas/` (draft 2020-12), one per file kin
 |---|---|---|---|---|
 | delta | `base/` (level files), `stages/` (stage files) | `name`, `rules` (may be empty) | `includedRuleSets`, `generalAction` | optional (D40) |
 | endpoint | `rulesets/` | `name`, `rules` (may be empty) | `includedRuleSets`, `generalAction`, `justification` | forbidden |
-| skeleton | `skeletons/`, a project's `.rulebook/` | `name`, exactly one include with action `Default` and a `path` | `generalAction` | optional |
+| skeleton | `skeletons/`, a project's `.rulebook/` | `name`, exactly one include with action `Default` and a `path`; `rules` optional (the generator leaves it out, #65) | `generalAction` | optional |
 
 A rule is `id` (`^[A-Z]{2,3}[0-9]{4}i?$`), `action` (`Error`, `Warning`, `Info`, `Hidden`, `None`; never `Default`) and, where the profile allows it, `justification`; any other property is an error. The sparse property of an endpoint (no entry at its catalog default, C11) and unique ids (C2) are validation checks, not schema rules.
 
@@ -359,10 +359,11 @@ A skeleton is the file an AL project copies. One per endpoint under `skeletons/`
   "description": "Copy into your AL project and point al.ruleSetPath or the AL-Go rulesetFile at it. Add project exceptions to rules; they override the endpoint.",
   "includedRuleSets": [
     { "action": "Default", "path": "https://contoso.github.io/rulebook/rulesets/strict.ci.ruleset.json" }
-  ],
-  "rules": []
+  ]
 }
 ```
+
+A skeleton has no `rules` property: the AL extension's JSON schema for `*.ruleset.json` warns on an empty `rules` array ("Array has too few items"), and the compiler reads a missing `rules` as no rules (from the source: `RuleSetMapper.GetSpecificRules` returns an empty map for a null array). A project adds `rules` with its first exception; a skeleton written before [#65](https://github.com/ALCops/rulebook-engine/issues/65) with `"rules": []` stays valid (schema profile, C1, C3 and the init script accept both forms).
 
 This is the only include in the whole model: one fetch, and the skeleton's own `rules` beat the endpoint because a file's own rules overwrite its includes. A project that needs no exceptions can point straight at the endpoint URL instead; `al.ruleSetPath` and AL-Go's `rulesetFile` both accept a URL. That is the zero-maintenance option, and project exceptions are then impossible.
 

@@ -96,4 +96,4 @@ Remove the probe afterwards. Observed in the WP06 live run with `strict`: AA0247
 | An edit to `suppressWarnings` has no effect | The id is listed by the endpoint, or `app.json` was changed outside the editor. | Use an exception in `rules` for a listed id; save `app.json` in the editor or reload (section 6). |
 | No analyzer diagnostics at all | `al.enableCodeAnalysis` is `false` (the default), or `al.codeAnalyzers` is empty. | Set both (section 2). |
 | The ruleset seems ignored when the repository root is open | `al.ruleSetPath` is resolved against the workspace folder, not the app. | Prefix the app folder (section 3). |
-| "Array has too few items. Expected 1 or more." on `"rules": []` | The extension's JSON schema for ruleset files wants at least one rule. | Harmless: the compiler accepts an empty `rules` array ([al-project.md](al-project.md) section 9). |
+| "Array has too few items. Expected 1 or more." on `"rules": []` | A skeleton downloaded before the skeletons dropped the empty `rules` array. | Harmless: remove the line (and the comma before it) ([al-project.md](al-project.md) section 9). |

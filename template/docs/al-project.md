@@ -74,7 +74,7 @@ The script is a one-off helper: delete it afterwards, or download it to a tempor
 What it does and refuses:
 
 - It reads `<baseUrl>/rulebook.json`, the list of levels and stages your site publishes, and stops with the published list when the level is not one of them, before it downloads a skeleton.
-- It stops when one of the files exists already, unless you pass `-Force`. A downloaded skeleton has an empty `rules` array, so copy your exceptions first.
+- It stops when one of the files exists already, unless you pass `-Force`. A downloaded skeleton has no `rules`, so copy your exceptions first.
 - It follows no redirect: `-BaseUrl` must be the final address of the site. The compiler fetches an include with one request ([compiler-ruleset-internals.md section 6](https://github.com/ALCops/rulebook-engine/blob/main/docs/reference/compiler-ruleset-internals.md#6-paths-and-urls)), and the engine treats a redirect as a failure for that reason (code-derived; a redirecting site was not tried with the compiler).
 - It checks every skeleton (one include, the endpoint of its level and stage) and writes nothing until all downloads and checks have passed. The files are written exactly as the site serves them, so they are the same files a manual download gives.
 - It prints the settings for VS Code and AL-Go and never changes a settings file.
@@ -102,7 +102,7 @@ Sources: [compiler-ruleset-internals.md section 9](https://github.com/ALCops/rul
 
 ## 5. Exceptions
 
-An exception is an entry in `rules` of the stage's file:
+An exception is an entry in `rules` of the stage's file. A downloaded skeleton has no `rules` property; add `"rules": [ ... ]` after `includedRuleSets`, with a comma at the end of the `includedRuleSets` line, with your first exception:
 
 ```json
 { "id": "LC0015", "action": "None", "justification": "Legacy table pattern, tracked in issue 42" }
@@ -148,7 +148,7 @@ VS Code does not re-fetch a ruleset by itself and shows no hint that it changed.
 | A rule is still reported after adding it to `suppressWarnings` | The endpoint lists the id (section 6). | Add an exception to `rules` of the stage's file. |
 | An exception has no effect | It is in another stage's file, or VS Code has not re-read the file. | Put it in the file the consumer points at (section 4), then Reload Window. |
 | `{BASEURL}` appears in the include path | The file came from the `skeletons/` folder of the repository, not from the published site. | Download it again from `<baseUrl>/skeletons/` or with the init script. |
-| VS Code shows "Array has too few items. Expected 1 or more." on `"rules": []` | The AL extension's JSON schema for `*.ruleset.json` asks for at least one rule. Observed in the WP06 live run. | Harmless: the compiler accepts an empty `rules` array. Add your first exception, or ignore the warning. |
+| VS Code shows "Array has too few items. Expected 1 or more." on `"rules": []` | A skeleton downloaded before the skeletons dropped the empty `rules` array; the AL extension's schema wants at least one rule. | Harmless. Remove the `"rules": []` line (and the comma before it), or download the skeletons again (copy your exceptions first: `-Force` overwrites every stage's file). |
 | The init script stops with "is not published" | The level is not in your rulebook, or it is spelled differently. | Use one of the levels the message lists. |
 | The init script says `rulebook.json` is missing | The site was published before rulebook.json existed, or `-BaseUrl` is wrong. | Check `-BaseUrl`; run the Publish workflow of your rulebook once. |
 

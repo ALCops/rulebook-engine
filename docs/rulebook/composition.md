@@ -80,7 +80,7 @@ An override entry: `{ "id": "AA0001", "action": "Info", "levels": ["recommended"
 
 Quarantine entries carry `id` and an optional `justification` only; the action is always `None`. A quarantined id is written for that stage when no override and no chain file decides it and its default is not already `None`, because `None` then differs from the default. Until then a stage entry for the id does not apply (D41). Once a level file on the chain mentions the id, the chain wins and the scan's housekeeping removes the quarantine entry.
 
-**Skeleton:** `skeletons/<level>.<stage>.ruleset.json` includes the endpoint URL with include action `Default` and has an empty `rules` array. Project exceptions added there beat the endpoint because a file's own rules overwrite its includes.
+**Skeleton:** `skeletons/<level>.<stage>.ruleset.json` includes the endpoint URL with include action `Default` and has no `rules` property (the AL extension's schema warns on an empty array, #65); a project adds `rules` with its first exception. Project exceptions added there beat the endpoint because a file's own rules overwrite its includes.
 
 **Invariants the generator must keep:** every `basedOn` resolves and the chain has no cycle; `stages/default.json` does not exist; for ids the catalog knows, no endpoint entry equals the catalog default and endpoint plus defaults reproduces the effective action of every id (an id absent from the catalog is always written, and C7 reports it); no endpoint, level or stage file has `includedRuleSets` or `generalAction`; exactly `levels x stages` endpoints and skeletons exist; the committed endpoint equals the regenerated endpoint (validation check). A level entry equal to what the chain already gives, a stage entry no listed level enables, or a stage entry on an id that the stage's quarantine file lists and that no file on the chain of any published level mentions (C15, D41), or a `quarantine.<x>.json` whose `<x>` is not a stage of the settings (C16), is a warning, not an error.
 
@@ -168,8 +168,7 @@ AL0200, AS0003, AS0084, AS0001 and PTE0001 are absent: Warning, Error, Error, Er
 {
   "name": "Rulebook Recommended / CI",
   "description": "Copy into your AL project and point al.ruleSetPath or the AL-Go rulesetFile at it. Add project exceptions to rules; they override the endpoint.",
-  "includedRuleSets": [ { "action": "Default", "path": "https://contoso.github.io/rulebook/rulesets/recommended.ci.ruleset.json" } ],
-  "rules": []
+  "includedRuleSets": [ { "action": "Default", "path": "https://contoso.github.io/rulebook/rulesets/recommended.ci.ruleset.json" } ]
 }
 ```
 
