@@ -51,7 +51,7 @@ Yes. The pages in `docs/` of your repository are kept current by **Update Rulebo
 
 ## 9. Can I host the endpoints somewhere else?
 
-Version 1 publishes to GitHub Pages only. A separate public repository, Azure Blob Storage and a gist are planned ([hosting.md](hosting.md) section 4). The endpoints are self-contained files without includes, so a static host on a public address that answers without redirects should serve them too, but only `github.io` and `raw.githubusercontent.com` have been tested with the compiler; the Publish workflow and its checks are what is still missing for the other targets.
+Yes, to a separate public repository: with `publish.target` `dist-repo` Publish pushes the files there and your AL projects fetch them from `raw.githubusercontent.com`, so the rulebook repository can stay private on any plan, without the dashboard ([hosting.md](hosting.md) section 4). Azure Blob Storage and a gist are planned. The endpoints are self-contained files without includes, so a static host on a public address that answers without redirects should serve them too, but only `github.io` and `raw.githubusercontent.com` have been tested with the compiler; the Publish workflow and its checks are what is still missing for the other targets.
 
 ## 10. Troubleshooting
 

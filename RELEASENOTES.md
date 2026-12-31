@@ -6,6 +6,7 @@
 - Skeletons: no empty rules array, so VS Code shows no AL extension schema warning on a new `.rulebook` file; `skeletons/` changes, so the update pull request regenerates every skeleton, and files already in your AL projects stay valid ([#171](https://github.com/ALCops/rulebook-engine/pull/171))
 - Engine: Dependabot keeps the template's workflow action tags current, and the Template suite fails when they differ from the engine's ([#173](https://github.com/ALCops/rulebook-engine/pull/173))
 - Template: ship .gitattributes and .editorconfig as files the update owns, and the deploy keeps only LICENSE. An organization's next update adds them where they are missing and replaces a hand-edited copy, including your own lines in the root `.gitattributes` (Git LFS, linguist), with no setting to keep them ([#174](https://github.com/ALCops/rulebook-engine/pull/174))
+- Publish target dist-repo: with `"publish": { "target": "dist-repo", "repository": "<owner>/<dist>", "branch": "main" }` the Publish workflow pushes the endpoints, skeletons, `rulebook.json`, the catalog and the plain index page to a separate public repository in one commit that replaces its content, so a removed endpoint disappears, and checks every `raw.githubusercontent.com` URL; the rulebook repository can stay private on any plan. It pushes with the `GHTOKENWORKFLOW` secret (install its App on the dist repository too), which `Publish.yaml` passes for this target only; there is no dashboard on this target ([#55](https://github.com/ALCops/rulebook-engine/issues/55))
 
 ## v1.0.0-beta.10
 
