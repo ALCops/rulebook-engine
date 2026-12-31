@@ -79,7 +79,7 @@ Rulebook has no major versions (D53, after AL-Go). A change that would break an 
 
 Support is latest only: an organization on an old tag gets no fixes, and a support question is answered with "update first". The engine's `v1` floats for the lifetime of the action contract (the `uses:` inputs, the outputs, the `GHTOKENWORKFLOW` secret). Its major is bumped only if that contract itself breaks, and then through the same route: the new contract next to the old one, a deprecation of the old one, removal after the date. Versions stay `v1.x.y`.
 
-The first deprecation brings the deprecation helper (one function that prints the warning or, after the date, throws), its registry (the deprecated forms with replacement and date), a user page `template/docs/deprecations.md` listing them by date, and the "Deprecations" section in the notes. None of these exist before that.
+The first deprecation, `publish.target` `gist` with `publish.gistId` (D62, until 2027-06-30), brought the registry and its helper: `Get-RulebookDeprecation` of `Rulebook.Common` returns every deprecated form with its instruction, date and decision, the message in the wording of step 2, and whether the date has passed, so the caller reports a warning or, after the date, an error (Validate reports deprecated settings under C5). The user page `template/docs/deprecations.md` lists them by date, and the release notes line starts with `Deprecations:`. A new deprecation adds a registry entry, a row on that page and a `Deprecations:` line; its removal deletes the entry and the row.
 
 ## 6. The refresh and the canary
 
