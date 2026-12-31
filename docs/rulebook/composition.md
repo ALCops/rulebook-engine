@@ -168,8 +168,7 @@ AL0200, AS0003, AS0084, AS0001 and PTE0001 are absent: Warning, Error, Error, Er
 {
   "name": "Rulebook Recommended / CI",
   "description": "Copy into your AL project and point al.ruleSetPath or the AL-Go rulesetFile at it. Add project exceptions to rules; they override the endpoint.",
-  "includedRuleSets": [ { "action": "Default", "path": "https://contoso.github.io/rulebook/rulesets/recommended.ci.ruleset.json" } ],
-  "rules": []
+  "includedRuleSets": [ { "action": "Default", "path": "https://contoso.github.io/rulebook/rulesets/recommended.ci.ruleset.json" } ]
 }
 ```
 

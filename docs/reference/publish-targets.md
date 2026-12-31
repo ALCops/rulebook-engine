@@ -163,7 +163,7 @@ The WP06 pull request ([#60](https://github.com/ALCops/rulebook-engine/pull/60))
 | 5 | `rules` empty again, `suppressWarnings` `["AA0247", "AA0137"]` in `app.json`, Reload Window | AA0137 gone; AA0247 Warning stays (listed by the endpoint, so `suppressWarnings` is a no-op, as in [spike (f)](spikes/f-suppresswarnings-sparse-endpoint.md)) |
 | 6 | Include of `.rulebook/ci.ruleset.json` broken (`.jsonx`), `al.ruleSetPath` at that file, Reload Window | AL1033 on `app.json`; AA0247 back to Information (analyzer defaults); restored afterwards |
 
-Side observation: VS Code shows the JSON schema warning "Array has too few items. Expected 1 or more." on `"rules": []` of a skeleton; the AL extension's schema for `*.ruleset.json` asks for at least one rule. The compiler accepts the empty array (step 3).
+Side observation: VS Code shows the JSON schema warning "Array has too few items. Expected 1 or more." on `"rules": []` of a skeleton; the AL extension's schema for `*.ruleset.json` asks for at least one rule. The compiler accepts the empty array (step 3). Since [#65](https://github.com/ALCops/rulebook-engine/issues/65) the skeletons have no `rules` property, so the warning is gone for a newly downloaded skeleton.
 
 **Do not use AA0235 as a probe.** The first fixture used AA0235 (an `OnInstallAppPerCompany` trigger without a `Company-Initialize` subscriber, default Info, listed at Warning by `strict`). It never fired, not even with the local file setting it to Error (observed): its analyzer (`Rule0235OnInstallPerCompanyOnCompanyInitializeSubscriptionAnalyzer`, `BaseAppDependencyExists`) returns at once unless `app.json` depends on Microsoft's Base Application (code-derived), and the fixture has only `System.app`.
 

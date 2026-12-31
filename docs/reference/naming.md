@@ -231,8 +231,7 @@ Skeleton, `tests/fixtures/schemas/valid/ruleset.skeleton/skeleton-baseurl-placeh
 {
   "name": "Rulebook Strict / CI",
   "description": "Copy into your AL project and point al.ruleSetPath or the AL-Go rulesetFile at it. Add project exceptions to rules; they override the endpoint.",
-  "includedRuleSets": [ { "action": "Default", "path": "{BASEURL}/rulesets/strict.ci.ruleset.json" } ],
-  "rules": []
+  "includedRuleSets": [ { "action": "Default", "path": "{BASEURL}/rulesets/strict.ci.ruleset.json" } ]
 }
 ```
 
