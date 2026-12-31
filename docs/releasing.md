@@ -59,7 +59,7 @@ The engine's `v1` floats: a release reaches every organization's workflows at th
 
 - Starts a new Validate check as a warning; it becomes an error only through a deprecation (section 5).
 - Only adds settings keys, each with a default that keeps today's behaviour; renaming or removing one is a deprecation.
-- Moves no file between the file classes of the update (system, settings, generated, org-owned, customizable) without a deprecation.
+- Moves no file between the file classes of the update (system, settings, generated, org-owned, customizable) without a deprecation. One exception, decided by the maintainer in [#107](https://github.com/ALCops/rulebook-engine/issues/107): `.gitattributes` and `.editorconfig` moved from org-owned to system (overwrite) without a deprecation.
 - Only loosens schemas: a file that validated keeps validating.
 - Keeps the published endpoint URL layout and the secret contract (`GHTOKENWORKFLOW`, D44), or changes them through a deprecation.
 
@@ -105,6 +105,8 @@ The deploy authenticates as a GitHub App owned by the ALCops organization and pu
 | Actions on `ALCops/rulebook` | Disabled (Settings > Actions > General > Disable actions, or `gh api -X PUT repos/ALCops/rulebook/actions/permissions -F enabled=false`). Its shipped workflows are meant for organization repositories: Publish would fail at the Pages preflight on every push and the scan would open pull requests in the template. |
 
 The rulesets are created with `gh api --method POST repos/<owner>/<repo>/rulesets --input <file>.json`; a change to an existing one is a PUT of the full ruleset as a GET returns it (`gh api repos/ALCops/rulebook/rulesets/24422193`). The CONTRIBUTING section 6 table records what is applied.
+
+**The keep list.** `tools/deploy/keep.txt` holds `LICENSE` only: the one file of `ALCops/rulebook` that is the template repository's own and not an organization's. `.gitattributes` and `.editorconfig` ship in `template/` since [#107](https://github.com/ALCops/rulebook-engine/issues/107) and the update owns them (overwrite, kind `repository-config`, [update-mechanics.md](reference/update-mechanics.md) section 1), so an organization's next update refreshes them, an exception to the file-class promise of section 4 that the maintainer decided in #107 without a deprecation; before, the deploy kept the template repository's copies, which an organization got only from "Use this template". A file added to the template repository by hand is deleted by the next deploy unless it is on the keep list.
 
 **The switch from D52 (2026-10-11).** Under D52 the template's default branch was `v1`, protected by `protect-release` (24876041), and the canary followed `@main`. The switch is applied with the live run of #104 after its merge, on 2026-10-11, by an organization owner and in this order, after the first refresh (which creates `preview` from `main`):
 

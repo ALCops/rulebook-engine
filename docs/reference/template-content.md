@@ -19,7 +19,7 @@ What `template/` holds, where each file comes from, and how to regenerate it aft
 
 ## 1. Files
 
-99 files: 67 written by hand (14, plus the 18 pages and 2 images of `docs/` and the 33 files of `site/`), 32 generated. The class is what the update workflow does with the file in an organization repository ([ARCHITECTURE.md](../ARCHITECTURE.md) section 7.3).
+101 files: 69 written by hand (16, plus the 18 pages and 2 images of `docs/` and the 33 files of `site/`), 32 generated. The class is what the update workflow does with the file in an organization repository ([ARCHITECTURE.md](../ARCHITECTURE.md) section 7.3).
 
 | Path | Class | Origin |
 |---|---|---|
@@ -31,6 +31,7 @@ What `template/` holds, where each file comes from, and how to regenerate it aft
 | `.github/workflows/ChangeRule.yaml` | system | Hand-written (WP09): the change form with the `levels` and `stages` choice lists of the shipped slugs, laid out so the update's rewrite (D30) reproduces it byte for byte with the shipped settings and adds an organization's own slugs |
 | `.github/workflows/ApplyRulebookChange.yaml` | system | Hand-written (WP15): applies the change set of a `rulebook-change` issue (`issues: [opened, edited]`, the label or both form headings), byte for byte as [dashboard.md](../dashboard.md) section 8; its settings step is the one of `ChangeRule.yaml` |
 | `.github/ISSUE_TEMPLATE/rulebook-change.yml` | system | Hand-written (WP14): the issue form the dashboard cart prefills, byte for byte as [dashboard.md](../dashboard.md) section 7; `ApplyRulebookChange.yaml` (WP15) applies a submitted form when its author can push to the repository (D55), and its markdown line says so. No `config.yml` ships, so blank issues stay enabled and an organization's own `config.yml` is never touched |
+| `.gitattributes`, `.editorconfig` | system | Hand-written: byte copies of the files ALCops/rulebook carried at its root until [#107](https://github.com/ALCops/rulebook-engine/issues/107) moved them here from the deploy's keep list; LF for every text file and the binary types, and the editor settings that match. The engine's own `.gitattributes` holds the same rules, so the `template/` subtree checks out as before |
 | `README.md` | never touched after creation | Hand-written, organization-facing |
 | `docs/**` (18 pages, `docs/images/` with 2 PNGs) | customizable (D50) | Hand-written: the user documentation, moved from ALCops/rulebook at `e2cb9f0` with WP13; `docs/README.md` lists the pages |
 | `site/**` (33 files: `hugo.yaml`, `.gitignore`, `content/`, `layouts/`, `assets/`, `static/`) | customizable (D35) | Hand-written (WP14): the dashboard site of [dashboard.md](../dashboard.md) section 4; `site/data/` is gitignored and written by the Publish action. No ALCops or alcops.dev URL and no branch name in any file (a Deploy test checks it) |
@@ -100,7 +101,7 @@ Invoke-Pester -Path ./tests -Output Detailed
 
 Commit `docs/rulebook/`, `template/` and `docs/levels/` together. The checks that catch a forgotten regeneration:
 
-- `tests/Rulebook.Template.Tests.ps1` runs `Build-Template.ps1 -WhatIf` on the committed `template/` and `docs/levels/` and expects no change. It also copies the 14 hand-written files and `docs/` into a scratch folder, runs the wrapper there with `-LevelDocsDir` pointing at a second folder outside the scratch copy, expects `levels + 1 + (stages - 1) + 1 + 2 x levels x stages + (levels + 1)` created files, and compares every file byte for byte with the committed `template/` and `docs/levels/`. A further case checks that `docs/levels/` holds exactly `README.md` and one page per template level and that each page's counts rows equal the rows of `docs/rulebook/README.md` section 4 (V14).
+- `tests/Rulebook.Template.Tests.ps1` runs `Build-Template.ps1 -WhatIf` on the committed `template/` and `docs/levels/` and expects no change. It also copies the 16 hand-written files and `docs/` into a scratch folder, runs the wrapper there with `-LevelDocsDir` pointing at a second folder outside the scratch copy, expects `levels + 1 + (stages - 1) + 1 + 2 x levels x stages + (levels + 1)` created files, and compares every file byte for byte with the committed `template/` and `docs/levels/`. A further case checks that `docs/levels/` holds exactly `README.md` and one page per template level and that each page's counts rows equal the rows of `docs/rulebook/README.md` section 4 (V14).
 - The same suite composes every cell of `resolved.json` from the committed files with `Get-EffectiveAction` (V13 on disk), checks the entry counts against `matrix/counts.md` and the Listed column, and runs `Test-Rulebook` on `template/`.
 - CI runs the Validate action on `template/` with `failOnWarning`, which includes the regeneration check C12 for `rulesets/`.
 

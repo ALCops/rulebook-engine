@@ -209,6 +209,17 @@ Describe 'Get-RulebookFileClass' {
         Get-RulebookFileClass -Path '.github/workflows/ApplyRulebookChange.yaml' -TemplatePaths $paths -Settings $settings | Should-BeEquivalent ([pscustomobject]@{ Class = 'overwrite'; Kind = 'workflow' })
     }
 
+    It 'overwrites the shipped .gitattributes and .editorconfig (#107) as kind repository-config and leaves them alone when the template does not ship them' {
+        $paths = @($v2Paths) + '.gitattributes', '.editorconfig'
+        foreach ($path in '.gitattributes', '.editorconfig') {
+            Get-RulebookFileClass -Path $path -TemplatePaths $paths -Settings $settings | Should-BeEquivalent ([pscustomobject]@{ Class = 'overwrite'; Kind = 'repository-config' })
+            (Get-RulebookFileClass -Path $path -TemplatePaths $v2Paths -Settings $settings).Class | Should-Be 'org-owned'
+        }
+        # Only the root files: a nested one is the organization's.
+        (Get-RulebookFileClass -Path 'docs/.gitattributes' -TemplatePaths @('docs/.gitattributes') -Settings $settings).Kind | Should-Be 'docs'
+        (Get-RulebookFileClass -Path 'catalog/.editorconfig' -TemplatePaths @('catalog/.editorconfig') -Settings $settings).Class | Should-Be 'org-owned'
+    }
+
     It 'gives docs/** the kind docs and README.md stays org-owned (D50)' {
         Get-RulebookFileClass -Path 'docs/images/logo.png' -TemplatePaths $v2Paths -Settings $settings | Should-BeEquivalent ([pscustomobject]@{ Class = 'customizable'; Kind = 'docs' })
         Get-RulebookFileClass -Path 'README.md' -TemplatePaths $v2Paths -Settings $settings | Should-BeEquivalent ([pscustomobject]@{ Class = 'org-owned'; Kind = 'org' })
@@ -555,6 +566,41 @@ Describe 'Get-RulebookUpdatePlan: variants' {
         $endpoints.Count | Should-BeGreaterThan 0
         foreach ($file in $endpoints) { $file | Should-BeLikeString 'rulesets/*.ci.ruleset.json' }
         @($plan.Changes | Where-Object Class -CNE 'generated' | ForEach-Object File) | Should-BeCollection @('.github/Rulebook-Settings.json', 'stages/ci.json')
+    }
+
+    It 'adds the shipped .gitattributes and .editorconfig, reverts a hand edit and leaves a CRLF copy alone (#107)' {
+        $template = Get-TestFolder
+        Copy-FixtureTree -Source $v2 -Destination $template
+        Write-FixtureText -Path (Join-Path $template '.gitattributes') -Text "* text=auto eol=lf`n`n*.png   binary`n"
+        Write-FixtureText -Path (Join-Path $template '.editorconfig') -Text "root = true`n`n[*]`nend_of_line = lf`n"
+        $plan = Get-Plan -Template $template
+        Assert-ItemPresent -Actual (Get-ChangeList $plan) -Expected @('created .gitattributes', 'created .editorconfig')
+        foreach ($path in '.gitattributes', '.editorconfig') {
+            $change = $plan.Changes | Where-Object File -CEQ $path
+            $change.Class | Should-Be 'overwrite'
+            $change.Kind | Should-Be 'repository-config'
+        }
+        Get-CandidateText $plan '.gitattributes' | Should-Be "* text=auto eol=lf`n`n*.png   binary`n"
+        $plan.UpdatesAvailable | Should-BeTrue
+
+        $root = Copy-Org
+        Write-FixtureText -Path (Join-Path $root '.gitattributes') -Text "* text=auto`n"
+        [System.IO.File]::WriteAllText((Join-Path $root '.editorconfig'), "root = true`r`n`r`n[*]`r`nend_of_line = lf`r`n", $utf8)
+        $edited = Get-Plan -Org $root -Template $template
+        Assert-ItemPresent -Actual (Get-ChangeList $edited) -Expected @('modified .gitattributes')
+        @($edited.Changes | Where-Object File -CEQ '.editorconfig') | Should-BeCollection @()
+    }
+
+    It 'keeps a root file the template dropped with a note that does not point at unusedRulebookFiles, which cannot list it (#107)' {
+        $installed = Get-TestFolder
+        Copy-FixtureTree -Source $v1 -Destination $installed
+        Write-FixtureText -Path (Join-Path $installed '.editorconfig') -Text "root = true`n"
+        $root = Copy-Org
+        Write-FixtureText -Path (Join-Path $root '.editorconfig') -Text "root = true`n"
+        $plan = Get-Plan -Org $root -Installed $installed
+        @($plan.Changes | Where-Object File -CEQ '.editorconfig') | Should-BeCollection @()
+        $plan.Notes | Should-ContainCollection @('The template no longer ships .editorconfig; the update leaves it in place (unusedRulebookFiles cannot list a file at the root), so delete it by hand if you no longer want it.')
+        @($plan.Notes | Where-Object { $_ -like '*.editorconfig; list it in unusedRulebookFiles*' }) | Should-BeCollection @()
     }
 
     It 'removes a shipped file listed in unusedRulebookFiles and the template dropped' {

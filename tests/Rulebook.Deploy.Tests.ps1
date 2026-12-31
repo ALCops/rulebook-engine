@@ -410,6 +410,22 @@ Describe 'Copy-DeployTemplate' -Skip:$gitMissing {
         $result.Removed | Should-BeCollection @('.github/CODEOWNERS', 'LICENSE', 'docs/stale.md')
         Test-Path -LiteralPath (Join-Path $clone '.github' 'RELEASENOTES.copy.md') | Should-BeFalse
     }
+
+    It 'keeps only LICENSE with the real keep list, which names no file template/ ships (#107)' {
+        # .gitattributes and .editorconfig ship in template/ and are owned by the update; only LICENSE is the template repository's own.
+        $keepList = Join-Path $repoRoot 'tools' 'deploy' 'keep.txt'
+        $entries = @([System.IO.File]::ReadAllLines($keepList) | ForEach-Object Trim | Where-Object { $_ -and -not $_.StartsWith('#') })
+        $entries | Should-BeCollection @('LICENSE')
+        foreach ($entry in $entries) { Test-Path -LiteralPath (Join-Path $repoRoot 'template' $entry) | Should-BeFalse -Because $entry }
+        foreach ($path in '.gitattributes', '.editorconfig') { Test-Path -LiteralPath (Join-Path $repoRoot 'template' $path) -PathType Leaf | Should-BeTrue -Because $path }
+
+        # A template repository that still holds the two files from the keep-list era gets the template's copies.
+        Write-FixtureText -Path (Join-Path $clone '.gitattributes') -Text '* text=auto'
+        Write-FixtureText -Path (Join-Path $source '.gitattributes') -Text '* text=auto eol=lf'
+        $result = Copy-DeployTemplate -Source $source -Destination $clone -KeepPath $keepList -ReleaseNotesPath ''
+        $result.Kept | Should-BeCollection @('LICENSE')
+        (Get-Text (Join-Path $clone '.gitattributes')) | Should-Be "* text=auto eol=lf`n"
+    }
 }
 
 Describe 'Get-DeployPlan' -Skip:$gitMissing {
