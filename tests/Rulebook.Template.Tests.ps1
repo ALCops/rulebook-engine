@@ -573,7 +573,12 @@ Describe 'Shipped template content' {
         $section = [regex]::Match($dashboard, '(?ms)^## 8\. Apply workflow\n(.*?)^## 9\.').Groups[1].Value
         $block = [regex]::Match($section, '(?ms)^```yaml\n(.*?)^```').Groups[1].Value
         $block | Should-MatchString '^name: Apply Rulebook Change\n'
-        [System.IO.File]::ReadAllText((Join-Path $templateDir '.github' 'workflows' 'ApplyRulebookChange.yaml')) | Should-Be $block
+        # The ref of a third-party action is left out on both sides: Dependabot bumps it in the workflow, not in the
+        # document (#50). The engine's own ALCops/rulebook-engine/actions/<Name>@main and everything else stay strict.
+        $thirdParty = '(?m)^(\s*(?:-\s+)?uses:\s*)(?!ALCops/rulebook-engine/)(?!\./)([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@[^\s#]+'
+        $workflow = [System.IO.File]::ReadAllText((Join-Path $templateDir '.github' 'workflows' 'ApplyRulebookChange.yaml'))
+        $workflow | Should-MatchString $thirdParty
+        ($workflow -replace $thirdParty, '$1$2@<ref>') | Should-Be ($block -replace $thirdParty, '$1$2@<ref>')
     }
 
     It 'composes every cell of matrix/resolved.json from the files on disk (V13)' {
@@ -801,7 +806,7 @@ Describe 'Template workflow action tags (#50)' {
         function Write-WorkflowFolder {
             # A folder with one workflow file per name, the value the file's text.
             param([hashtable]$Files)
-            $folder = Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
+            $folder = Get-TestFolder
             New-Item -ItemType Directory -Path $folder | Out-Null
             foreach ($name in $Files.Keys) { [System.IO.File]::WriteAllText((Join-Path $folder $name), $Files[$name]) }
             return $folder

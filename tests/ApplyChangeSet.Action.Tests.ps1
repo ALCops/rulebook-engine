@@ -359,8 +359,9 @@ Describe 'template/.github/workflows/ApplyRulebookChange.yaml' {
         # In the job: a run whose job is skipped never enters the group.
         $workflow | Should-NotMatchString '(?m)^concurrency:'
         $workflow | Should-MatchString '(?m)^    timeout-minutes: 15\n    # [^\n]*\n    concurrency:\n      group: apply-rulebook-change-\$\{\{ github\.event\.issue\.number \}\}\n      cancel-in-progress: false\n    steps:$'
-        # The default branch as it is now, not the commit of the event.
-        $workflow | Should-MatchString '(?m)^        uses: actions/checkout@v7\n        with:\n          # [^\n]*\n          ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n          persist-credentials: false$'
+        # The default branch as it is now, not the commit of the event. Any tag: Dependabot bumps it, and the Template
+        # suite keeps it equal to the engine's workflows (#50).
+        $workflow | Should-MatchString '(?m)^        uses: actions/checkout@v\d+(?:\.\d+)*\n        with:\n          # [^\n]*\n          ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n          persist-credentials: false$'
     }
 
     It 'looks the secret up by the name from the settings and calls the engine action at main' {
