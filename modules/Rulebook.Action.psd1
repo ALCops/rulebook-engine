@@ -5,7 +5,7 @@
     Author               = 'ALCops'
     CompanyName          = 'ALCops'
     Copyright            = '(c) ALCops. MIT License.'
-    Description          = 'Rulebook action helpers shared by the entry scripts under actions/: workflow command escaping and annotations, the run context, the job summary and GITHUB_OUTPUT writers, path resolution and the Markdown helpers for summaries. A leaf module without engine imports.'
+    Description          = 'Rulebook action helpers shared by the entry scripts under actions/: workflow command escaping and annotations, the run context, the job summary and GITHUB_OUTPUT writers, path resolution, the settings reader and the Markdown helpers for summaries. A leaf module without engine imports.'
     PowerShellVersion    = '7.4'
     CompatiblePSEditions = @('Core')
     FunctionsToExport    = @(
@@ -15,6 +15,7 @@
         'Format-AnnotationText'
         'Format-TableCell'
         'Get-EffectiveDiffBlock'
+        'Get-RulebookActionSettings'
         'Limit-SummaryText'
         'New-ActionContext'
         'Resolve-ActionPath'
