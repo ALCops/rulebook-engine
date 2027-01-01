@@ -74,6 +74,37 @@ jobs:
             coverage.xml
           if-no-files-found: warn
 
+  # The promise of docs/releasing.md section 4 against the last release (#106): schemas, settings keys, Validate check
+  # severities, action inputs and outputs, file classes. Not a required check; testing.md section 4.1.
+  compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history, because the tags are needed to find the last release and to export it.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # By version, not by date; versionsort.suffix puts v1.0.0-beta.10 before v1.0.0.
+      - name: Export the last release
+        id: release
+        shell: bash
+        run: |
+          tags=$(git -c versionsort.suffix=- tag --list 'v1.*' --sort=-v:refname)
+          tag=${tags%%$'\n'*}
+          if [ -z "$tag" ]; then echo '::error::no v1.* release tag'; exit 1; fi
+          mkdir "$RUNNER_TEMP/last-release"
+          git archive "$tag" | tar -x -C "$RUNNER_TEMP/last-release"
+          echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Compare with the last release
+        shell: pwsh
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: $null = ./tools/compat/Compare-RulebookContract.ps1 -Baseline (Join-Path $env:RUNNER_TEMP 'last-release') -BaselineName $env:TAG
+
   validate-action:
     runs-on: ubuntu-latest
     timeout-minutes: 15
