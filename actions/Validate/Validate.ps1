@@ -175,27 +175,9 @@ if ($null -ne $diffNote) {
 } elseif ($diff.Count -eq 0) {
     [void]$summary.AppendLine('No effective change.').AppendLine()
 } else {
-    # Endpoints in the order of the diff (settings order); Group-Object would sort them by name.
-    $groups = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
-    foreach ($row in $diff) {
-        if (-not $groups.Contains([string]$row.Endpoint)) { $groups[[string]$row.Endpoint] = [System.Collections.Generic.List[object]]::new() }
-        $groups[[string]$row.Endpoint].Add($row)
-    }
-    foreach ($group in @($groups.Values | ForEach-Object { [pscustomobject]@{ Group = $_.ToArray() } })) {
-        $first = $group.Group[0]
-        [void]$summary.AppendLine(('### `{0}` (`{1}`)' -f $first.Endpoint, $first.File)).AppendLine()
-        [void]$summary.AppendLine('| Id | Before | After | Decided by |').AppendLine('|---|---|---|---|')
-        foreach ($row in $group.Group) {
-            $before = if ($row.Before) { $row.Before } elseif ($row.BeforeSource) { '(unknown default)' } else { '(absent)' }
-            $after = if ($row.After) { $row.After } elseif ($row.AfterSource) { '(unknown default)' } else { '(absent)' }
-            $decidedBy = if (-not $row.AfterSource) { '' } elseif ($row.AfterDetail) { '{0}, "{1}"' -f $row.AfterSource, $row.AfterDetail } else { $row.AfterSource }
-            if ($row.Change -eq 'listing') {
-                $decidedBy += $(if ($row.ListedAfter) { ' (the analyzer default moved; now listed)' } else { ' (now the analyzer default; no longer listed)' })
-            }
-            [void]$summary.AppendLine(('| {0} | {1} | {2} | {3} |' -f (Format-TableCell $row.Id), $before, $after, (Format-TableCell $decidedBy)))
-        }
-        [void]$summary.AppendLine()
-    }
+    # Get-EffectiveDiffBlock returns its array with a comma; @() around it would nest it.
+    $blocks = Get-EffectiveDiffBlock -Diff $diff
+    [void]$summary.Append(($blocks -join ''))
 }
 $summaryText = $summary.ToString().Replace("`r`n", "`n")
 # The runner caps a step summary at 1 MiB; stay well below it.

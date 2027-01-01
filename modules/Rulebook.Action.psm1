@@ -2,8 +2,8 @@
 # Rulebook.Action: the helpers the entry scripts under actions/ share (#58). Workflow command escaping and the
 # annotation lines, the run context (annotations, error messages, the first failure kind), the job summary and
 # GITHUB_OUTPUT writers, path resolution against the PowerShell location, and the Markdown helpers for summaries and
-# pull request bodies (Format-TableCell, ConvertTo-SingleLine, Limit-SummaryText). A leaf module: it imports no other
-# engine module, so every module and entry script can import it.
+# pull request bodies (Format-TableCell, ConvertTo-SingleLine, Get-EffectiveDiffBlock, Limit-SummaryText). A leaf
+# module: it imports no other engine module, so every module and entry script can import it.
 
 Set-StrictMode -Version 3.0
 
@@ -155,6 +155,48 @@ function Write-ActionOutput {
     Write-Text -Path $Path -Text $text.ToString()
 }
 
+function Get-EffectiveDiffBlock {
+    <#
+    .SYNOPSIS
+    One Markdown block per endpoint: a heading and a | Id | Before | After | Decided by | table.
+    .DESCRIPTION
+    The one rendering of the Compare-RulebookEndpoints rows: the job summary of Validate.ps1 and the pull request
+    bodies and job summaries of the update, scan and change actions use it. Endpoints in the order of -Diff
+    (settings order). Lines end with the platform line ending; the callers normalize to LF.
+    .NOTES
+    The array is returned with a leading comma so that a one-element result stays an array. Callers assign it
+    directly or to [string[]] and never wrap the call in @(), which would nest it and print System.String[] (#75).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Diff, [string]$Heading = '###')
+    $blocks = [System.Collections.Generic.List[string]]::new()
+    # Endpoints in the order of the diff (settings order); Group-Object would sort them by name.
+    $groups = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
+    foreach ($row in @($Diff)) {
+        if (-not $groups.Contains([string]$row.Endpoint)) { $groups[[string]$row.Endpoint] = [System.Collections.Generic.List[object]]::new() }
+        $groups[[string]$row.Endpoint].Add($row)
+    }
+    foreach ($group in @($groups.Values | ForEach-Object { [pscustomobject]@{ Group = $_.ToArray() } })) {
+        $first = $group.Group[0]
+        $text = [System.Text.StringBuilder]::new()
+        [void]$text.AppendLine(('{0} `{1}` (`{2}`)' -f $Heading, $first.Endpoint, $first.File)).AppendLine()
+        [void]$text.AppendLine('| Id | Before | After | Decided by |').AppendLine('|---|---|---|---|')
+        foreach ($row in $group.Group) {
+            $before = if ($row.Before) { $row.Before } elseif ($row.BeforeSource) { '(unknown default)' } else { '(absent)' }
+            $after = if ($row.After) { $row.After } elseif ($row.AfterSource) { '(unknown default)' } else { '(absent)' }
+            $decidedBy = if (-not $row.AfterSource) { '' } elseif ($row.AfterDetail) { '{0}, "{1}"' -f $row.AfterSource, $row.AfterDetail } else { $row.AfterSource }
+            if ($row.Change -eq 'listing') {
+                $decidedBy += $(if ($row.ListedAfter) { ' (the analyzer default moved; now listed)' } else { ' (now the analyzer default; no longer listed)' })
+            }
+            [void]$text.AppendLine(('| {0} | {1} | {2} | {3} |' -f (Format-TableCell $row.Id), $before, $after, (Format-TableCell $decidedBy)))
+        }
+        [void]$text.AppendLine()
+        $blocks.Add($text.ToString())
+    }
+    return , [string[]]$blocks.ToArray()
+}
+
 function Limit-SummaryText {
     <#
     .SYNOPSIS
@@ -203,6 +245,7 @@ Export-ModuleMember -Function @(
     'ConvertTo-SingleLine'
     'Format-AnnotationText'
     'Format-TableCell'
+    'Get-EffectiveDiffBlock'
     'Limit-SummaryText'
     'New-ActionContext'
     'Resolve-ActionPath'
