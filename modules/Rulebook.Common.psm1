@@ -30,8 +30,8 @@ $script:SchemaOptions = $null    # one Json.Schema.EvaluationOptions: OutputForm
 # The deprecation registry (D53, releasing.md section 5): every deprecated form with the instruction that replaces it,
 # the last day it is a warning (UTC) and the decision. The first release after the date removes the form and its entry.
 $script:Deprecations = @(
-    [pscustomobject]@{ Id = 'publish-target-gist'; Old = "publish.target 'gist'"; Instruction = "use publish.target 'pages' or 'dist-repo'"; Date = '2027-06-30'; Decision = 'D62' }
-    [pscustomobject]@{ Id = 'publish-gist-id'; Old = 'publish.gistId'; Instruction = "set publish.target to 'pages' or 'dist-repo' first, then remove publish.gistId"; Date = '2027-06-30'; Decision = 'D62' }
+    [pscustomobject]@{ Id = 'publish-target-gist'; Old = "publish.target 'gist'"; Instruction = "use publish.target 'pages' or 'dist-repo'"; Date = '2027-06-30'; Decision = 'D62'; Covers = @('settings:publish.target=gist') }
+    [pscustomobject]@{ Id = 'publish-gist-id'; Old = 'publish.gistId'; Instruction = "set publish.target to 'pages' or 'dist-repo' first, then remove publish.gistId"; Date = '2027-06-30'; Decision = 'D62'; Covers = @('settings:publish.gistId') }
 )
 
 #region Internal helpers
@@ -405,10 +405,11 @@ function Get-RulebookDeprecation {
     The deprecation registry (D53): every deprecated form, or the one named by -Id, with its message and whether its
     date has passed.
     .DESCRIPTION
-    Returns { Id, Old, Instruction, Date ('yyyy-MM-dd', the last day the form is a warning), Decision, Message,
-    Expired }. Message reads "<Old> is deprecated; <Instruction>. After <Date> it is an error." (releasing.md
-    section 5). Expired is true once -Today (default: now, UTC) is after Date: the caller then reports an error instead
-    of a warning. An unknown -Id throws.
+    Returns { Id, Old, Instruction, Date ('yyyy-MM-dd', the last day the form is a warning), Decision, Covers,
+    Message, Expired }. Covers lists the removals the entry unlocks once its date has passed, as <surface>:<item> keys
+    of the compat job (releasing.md section 5). Message reads "<Old> is deprecated; <Instruction>. After <Date> it is
+    an error." (releasing.md section 5). Expired is true once -Today (default: now, UTC) is after Date: the caller then
+    reports an error instead of a warning. An unknown -Id throws.
     #>
     [CmdletBinding()]
     param([string]$Id, [datetime]$Today = [datetime]::UtcNow)
@@ -426,6 +427,7 @@ function Get-RulebookDeprecation {
             Instruction = $entry.Instruction
             Date        = $entry.Date
             Decision    = $entry.Decision
+            Covers      = [string[]]$entry.Covers
             Message     = "$($entry.Old) is deprecated; $($entry.Instruction). After $($entry.Date) it is an error."
             Expired     = $Today.Date -gt $last
         }

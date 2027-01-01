@@ -21,7 +21,7 @@ How the engine is tested: the conventions the Pester suites follow, the fixtures
 ## 1. Conventions
 
 - **Framework.** Pester 6 with the `Should-*` assertions ([D39](../adr/0039-test-framework-is-pester-6.md)): `Should-Be`, `Should-BeCollection`, `Should-MatchString`, `Should-Throw -ExceptionMessage`, `Should-Invoke` (not `Should -Invoke`). A filtered mock has no fall-through: a call that matches no filter runs the real command.
-- **One suite per unit.** `tests/<Module>.Tests.ps1` per module (`Rulebook.Generate.Tests.ps1`), `tests/<Action>.Action.Tests.ps1` per action entry script, `tests/<Script>.Tests.ps1` per script under `scripts/`, `tools/ci/` and `tools/smoke/`, plus `Schemas.Tests.ps1`, `Fixtures.Tests.ps1`, `Docs.Tests.ps1` and `Smoke.Tests.ps1`. Inside a suite there is one `Describe` per function, or per check or topic where that reads better (the Validate suite has one `Describe` per check, `C1` to `C16`).
+- **One suite per unit.** `tests/<Module>.Tests.ps1` per module (`Rulebook.Generate.Tests.ps1`), `tests/<Action>.Action.Tests.ps1` per action entry script, `tests/<Script>.Tests.ps1` per script under `scripts/`, `tools/ci/`, `tools/compat/` and `tools/smoke/`, plus `Schemas.Tests.ps1`, `Fixtures.Tests.ps1`, `Docs.Tests.ps1` and `Smoke.Tests.ps1`. Inside a suite there is one `Describe` per function, or per check or topic where that reads better (the Validate suite has one `Describe` per check, `C1` to `C16`).
 - **Module lifetime.** `BeforeAll` imports the modules with `Import-Module -Force` and dot-sources the helpers; `AfterAll` removes the modules, `Rulebook.Common` included, so the next suite starts clean.
 - **Files.** A case works on a copy in `TestDrive`, in a folder of its own (`Get-TestFolder`: `Join-Path $TestDrive <12 hex>`), never on the fixtures themselves.
 - **Action entry scripts** run in-process: `& $script:entry @Parameters 6>&1` with the console lines collected from the information stream, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, `GITHUB_REPOSITORY` and the token variables saved in `BeforeAll` and restored in `AfterAll`. The scripts re-import their modules with `-Force`, so a `Mock` does not reach the commands the modules call: the scripts have seams instead (`-PublishCommand`, `-TemplatePath` and `-InstalledTemplatePath`, `-PackageSource`, `-ApiUrl 'http://127.0.0.1:9'`, `-HugoPath` with the stand-in `tests/Helpers/HugoStub.ps1`). A `Mock` without `-ModuleName` does reach a command the script calls itself (the Publish action suite mocks `Install-Hugo` and `Resolve-RulebookPublishTarget` that way). A seam scriptblock that needs a test value captures it with `.GetNewClosure()`.
@@ -74,6 +74,27 @@ The `Test summary` step runs `tools/ci/Write-TestSummary.ps1` with `if: always()
 - **Annotations:** one `::error file=<suite path>,title=Pester::<test name>: <first message line>` per failed test; they show on the run page and in the pull request's Files changed tab.
 
 A missing or unreadable results or coverage file is one line in its section; the script never fails the step (Pester's `Run.Exit` already failed the job). The `testResults` artifact holds `testResults.xml` and `coverage.xml`, also after a failure. Read the tables on the run's Summary tab: `gh` does not show the job summary. The local command (the same configuration into a scratch folder, then the summary on the console) is in [CONTRIBUTING.md](../../CONTRIBUTING.md) section 3.
+
+### 4.1 The compat job
+
+The `compat` job ([#106](https://github.com/ALCops/rulebook-engine/issues/106)) exports the newest `v1.*` tag (`git tag --sort=-v:refname` with `versionsort.suffix=-`, so a prerelease sorts before its release) and runs [`tools/compat/Compare-RulebookContract.ps1`](../../tools/compat/Compare-RulebookContract.ps1) on that folder and the checkout. It enforces [releasing.md](../releasing.md) section 4; the job summary has one row per finding, and every finding that is not allowed is an error annotation. It runs on every pull request and on pushes to `main` and `v*`, and it is not a required check. The rules are in `tools/compat/RulebookContract.psm1`, tested by `tests/Compare-RulebookContract.Tests.ps1`.
+
+| Surface | Compared | Not seen |
+|---|---|---|
+| Schemas and settings keys | Every file in `schemas/`, with each `$ref` resolved: removed properties and values, new requirements, narrower types and bounds, a changed `default`. | Overlapping `oneOf` branches; whether the default of a new settings key keeps today's behaviour. |
+| Validate checks | The `Add-Finding` calls in the source of `Rulebook.Validate`, per check and message: a severity that rises, a new check that does not start as a warning. An error that exists only once a registry entry has expired counts as a warning. | An error that fires in more cases under the same message; checks outside that module. |
+| Actions | The inputs, `required` and the outputs of `actions/*/action.yaml`. | A changed input default. |
+| File classes | `Get-RulebookFileClass` of both versions for every file either template ships, with `updateMode` at `skip` and at `overwrite`. | A path no template ships. |
+
+A change that cannot be shown to be safe is reported too: a different `pattern`, even a looser one, an unknown schema keyword, a new `patternProperties` entry that may overlap an old one, and an error message that is reworded beyond half of its words. Something the script cannot read (a recursive `$ref`, a splatted `Add-Finding` or one whose `-Rule` is computed, another layout of `action.yaml`) ends it with an error.
+
+Run it locally against a worktree of the tag:
+
+```powershell
+git worktree add --detach ../last-release v1.0.0-beta.10
+./tools/compat/Compare-RulebookContract.ps1 -Baseline ../last-release -BaselineName v1.0.0-beta.10
+git worktree remove ../last-release
+```
 
 ## 5. No network
 

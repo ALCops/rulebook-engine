@@ -1,0 +1,21 @@
+{
+  "$comment": "Breaking changes the maintainer allowed without a deprecation, read by Compare-RulebookContract.ps1. Every entry names one finding (surface, item and change as the script prints them, so another change of the same item is not covered), the reason, the decision and its date. An entry is only needed until a release carries the change; the script lists the ones no finding uses. See docs/releasing.md section 4.",
+  "allowed": [
+    {
+      "surface": "fileClass",
+      "item": ".gitattributes=overwrite",
+      "change": "the file class changed from org-owned to overwrite",
+      "reason": "moved from org-owned to system without a deprecation",
+      "decision": "https://github.com/ALCops/rulebook-engine/issues/107",
+      "date": "2026-12-31"
+    },
+    {
+      "surface": "fileClass",
+      "item": ".editorconfig=overwrite",
+      "change": "the file class changed from org-owned to overwrite",
+      "reason": "moved from org-owned to system without a deprecation",
+      "decision": "https://github.com/ALCops/rulebook-engine/issues/107",
+      "date": "2026-12-31"
+    }
+  ]
+}

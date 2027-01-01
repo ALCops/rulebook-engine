@@ -434,6 +434,9 @@ Describe 'Get-RulebookDeprecation' {
             $entry.Decision | Should-Be 'D62'
             [string]::IsNullOrEmpty($entry.Old) | Should-BeFalse
             [string]::IsNullOrEmpty($entry.Instruction) | Should-BeFalse
+            # The key convention of releasing.md section 5: what the compat job lets through once the date has passed.
+            $entry.Covers.Count | Should-BeGreaterThan 0
+            foreach ($key in $entry.Covers) { $key | Should-MatchString '^(schema|settings|validate|action|fileClass):\S' }
         }
     }
 
