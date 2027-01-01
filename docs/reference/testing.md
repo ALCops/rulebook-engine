@@ -142,7 +142,6 @@ The line numbers are those of the WP12 testing-docs pull request on its Linux CI
 | `modules/Rulebook.Common.psm1` | 127, 249, 265 | 0 | (#114 numbering; the lines run, their branch does not.) An exception without an inner exception; .NET method calls from PowerShell always wrap one. |
 | `modules/Rulebook.Common.psm1` | 288 | 0 | (#114 numbering; the line runs, its branch does not.) An invalid result without an error line; JsonSchema.Net in List output always names one. Kept so callers can index `Errors[0]` under strict mode. |
 | `modules/Rulebook.Edit.psm1` | 160, 166 | 2 | Describe texts for an unchanged entry and a replaced entry with another action; the rendered cases cover the other branches. |
-| `modules/Rulebook.Edit.psm1` | 241 | 1 | overrides.json that is not JSON at change time; Validate reports it first (C10) and the change plan stops on validation. |
 | `modules/Rulebook.Edit.psm1` | 583-585, 600-602, 650-652, 702-704 | 12 | The rulebook cannot be read at plan time after Validate passed; defensive. |
 | `modules/Rulebook.Edit.psm1` | 723 | 1 | Regeneration throws after the plan validated; defensive. |
 | `modules/Rulebook.Edit.psm1` | 826-829 | 4 | A change pull request body over the GitHub limit; one change cannot produce one. |

@@ -17,6 +17,7 @@ BeforeAll {
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Edit.psd1') -Force
     # Without -Force: the instance the modules above loaded, for the Invoke-Git mocks that run the real one.
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Common.psd1')
+    Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Quarantine.psd1')
     $script:minimal = Join-Path $PSScriptRoot 'fixtures' 'repos' 'valid-minimal'
     $script:utf8 = [System.Text.UTF8Encoding]::new($false)
     $script:savedApiUrl = $env:GITHUB_API_URL
@@ -88,6 +89,20 @@ Describe 'overrides.json I/O' {
         $path = Join-Path (Get-TestFolder) 'overrides.json'
         Write-FixtureText -Path $path -Text "{`n  `"rules`": [`n    { `"id`": `"LC0015`", `"action`": `"None`", `"levels`": [`"*`"], `"stages`": [`"ci`"], `"justification`": `"2026-10-03T10:00:00`" }`n  ]`n}"
         (Read-OverridesFile -Path $path).Rules[0].Justification | Should-Be '2026-10-03T10:00:00'
+    }
+
+    It 'throws the path and the reason for <Name>, the shape of the quarantine reader' -ForEach @(
+        @{ Name = 'a truncated file'; Text = '{ "rules": [ ' }
+        @{ Name = 'an empty file'; Text = '' }
+    ) {
+        $path = Join-Path (Get-TestFolder) 'overrides.json'
+        Write-FixtureText -Path $path -Text $Text
+        $caught = $null
+        try { $null = Read-OverridesFile -Path $path } catch { $caught = $_.Exception.Message }
+        $caught | Should-MatchString ('\AInvalid JSON in ' + [regex]::Escape($path) + ': \S')
+        $quarantine = $null
+        try { $null = Read-QuarantineFile -Path $path } catch { $quarantine = $_.Exception.Message }
+        $caught | Should-Be $quarantine
     }
 
     It 'writes only on a byte change, and -WhatIf reports without writing' {
@@ -248,7 +263,7 @@ Describe 'ConvertTo-RulebookChangeSet and Test-RulebookChangeSet' {
         @{ Name = 'an id outside the catalog'; Set = @{ changes = @(@{ op = 'set'; id = 'LC9999'; action = 'None'; levels = @('*'); stages = @('*') }) }; Message = 'LC9999 is not in catalog/diagnostics.json' }
         @{ Name = 'a bad action'; Set = @{ changes = @(@{ op = 'set'; id = 'LC0015'; action = 'Default'; levels = @('*'); stages = @('*') }) }; Message = "action 'Default': use Error, Warning, Info, Hidden or None" }
         @{ Name = 'an unknown slug (C10 wording)'; Set = @{ changes = @(@{ op = 'set'; id = 'LC0015'; action = 'None'; levels = @('house'); stages = @('*') }) }; Message = "change 1 names unknown level 'house'; use a slug from the settings or *" }
-        @{ Name = 'a release with levels'; Set = @{ changes = @(@{ op = 'release'; id = 'LC0099'; levels = @('*'); stages = @('*') }) }; Message = "change 1: op 'release' takes no levels; it releases the id from the quarantine of the listed stages" }
+        @{ Name = 'a release with levels'; Set = @{ changes = @(@{ op = 'release'; id = 'LC0099'; levels = @('*'); stages = @('*') }) }; Message = "change 1: op 'release' takes no levels; it releases the id from the quarantine of the listed stages"; File = 'quarantine.default.json' }
         @{ Name = 'an unsupported op'; Set = @{ changes = @(@{ op = 'rename'; id = 'LC0015'; levels = @('*'); stages = @('*') }) }; Message = "change 1: op 'rename' is not supported; use set, remove or release" }
         @{ Name = 'a wildcard mixed with slugs'; Set = @{ changes = @(@{ op = 'set'; id = 'LC0015'; action = 'None'; levels = @('*', 'strict'); stages = @('ci') }) }; Message = "change 1 mixes '*' with other values in levels; use *" }
         @{ Name = 'an empty change list'; Set = @{ changes = @() }; Message = 'The change set has no changes.' }
@@ -257,7 +272,7 @@ Describe 'ConvertTo-RulebookChangeSet and Test-RulebookChangeSet' {
         $findings = @(Test-RulebookChangeSet -ChangeSet $Set -Inputs $inputs)
         $findings.Count | Should-Be 1
         $findings[0].Rule | Should-Be 'change'
-        $findings[0].File | Should-Be 'overrides.json'
+        $findings[0].File | Should-Be ($_['File'] ?? 'overrides.json')
         $findings[0].Message | Should-BeLikeString $Message
     }
 }
@@ -380,6 +395,84 @@ Describe 'Invoke-RulebookChangeSet' {
         $written | Should-MatchString '"id": "LC0015"'
         $written | Should-NotMatchString '"id": "AA0001"'
         $plan.Title | Should-Be 'Rulebook change: 2 changes'
+    }
+
+    It 'is a no-op for a set and a remove of the same cell (<Name>): both items, nothing written' -ForEach @(
+        @{ Name = 'an action that would change the endpoint'; Id = 'LC0015'; Action = 'None' }
+        @{ Name = 'an action the endpoint has already'; Id = 'AA0001'; Action = 'Warning' }
+    ) {
+        $root = Copy-Minimal
+        # Formatted by hand: a rewrite in the template layout would show as a change.
+        $path = Join-Path $root 'overrides.json'
+        $custom = [System.IO.File]::ReadAllText($path).Replace('  "rules": [', '  "rules":    [')
+        Write-FixtureText -Path $path -Text $custom
+        # The same cell: selectors compare as sets.
+        $set = @{ changes = @(
+                [ordered]@{ op = 'set'; id = $Id; action = $Action; levels = @('strict', 'complete'); stages = @('ci'); justification = 'Why' }
+                [ordered]@{ op = 'remove'; id = $Id; levels = @('complete', 'strict'); stages = @('ci') }
+            ) }
+        $plan = Invoke-RulebookChangeSet -RepositoryRoot $root -ChangeSet $set -WorkPath (Get-TestFolder)
+        $plan.Valid | Should-BeTrue
+        $plan.NoOp | Should-BeTrue
+        @($plan.Items | ForEach-Object NoOp) | Should-BeCollection @($true, $true)
+        @($plan.Items | ForEach-Object { $_.Entry.Change }) | Should-BeCollection @('reverted', 'reverted')
+        $plan.OverridesChange | Should-BeNull
+        @($plan.Changes) | Should-BeCollection @()
+        [System.IO.File]::ReadAllText((Join-Path $plan.CandidatePath 'overrides.json')) | Should-Be $custom
+        ConvertTo-ChangeItemList -Plan $plan | Should-Be ("- Leaves $Id as it is for levels strict, complete, stages ci (a later change of this set removes the entry again; no entry is written).`n" + "- Leaves $Id as it is for levels complete, strict, stages ci (the entry was added by an earlier change of this set; nothing is written).`n")
+    }
+
+    It 'writes only the live item next to a set and a remove of the same cell' {
+        $set = @{ changes = @(
+                [ordered]@{ op = 'set'; id = 'LC0015'; action = 'None'; levels = @('strict'); stages = @('ci') }
+                [ordered]@{ op = 'remove'; id = 'LC0015'; levels = @('strict'); stages = @('ci') }
+                [ordered]@{ op = 'set'; id = 'LC0015'; action = 'Error'; levels = @('*'); stages = @('ci') }
+            ) }
+        $plan = Invoke-RulebookChangeSet -RepositoryRoot (Copy-Minimal) -ChangeSet $set -WorkPath (Get-TestFolder)
+        $plan.Valid | Should-BeTrue
+        $plan.NoOp | Should-BeFalse
+        # The pair stays a no-op although the third change moves the same endpoint.
+        @($plan.Items | ForEach-Object NoOp) | Should-BeCollection @($true, $true, $false)
+        $file = Read-OverridesFile -Path (Join-Path $plan.CandidatePath 'overrides.json')
+        @($file.Rules | Where-Object Id -EQ 'LC0015' | ForEach-Object { '{0} {1}' -f $_.Action, ($_.Levels -join ',') }) | Should-BeCollection @('Error *')
+    }
+
+    It 'is not a no-op for a set and a remove of <Name>' -ForEach @(
+        @{ Name = 'different cells'; Levels = @('strict'); Left = @('AA0072', 'LC0029') }
+        @{ Name = 'a cell that had an entry before the set'; Levels = @('recommended'); Left = @('AA0072') }
+    ) {
+        $set = @{ changes = @(
+                [ordered]@{ op = 'set'; id = 'LC0029'; action = 'Error'; levels = $Levels; stages = @('ci') }
+                [ordered]@{ op = 'remove'; id = 'LC0029'; levels = @('recommended'); stages = @('ci') }
+            ) }
+        $plan = Invoke-RulebookChangeSet -RepositoryRoot (Copy-Minimal) -ChangeSet $set -WorkPath (Get-TestFolder)
+        $plan.Valid | Should-BeTrue
+        $plan.NoOp | Should-BeFalse
+        $plan.Items[1].NoOp | Should-BeFalse
+        $plan.Items[1].Entry.Change | Should-Be 'removed'
+        $plan.OverridesChange.Change | Should-Be 'modified'
+        @((Read-OverridesFile -Path (Join-Path $plan.CandidatePath 'overrides.json')).Rules | ForEach-Object Id) | Should-BeCollection $Left
+    }
+
+    It 'reports overrides.json as <Change> after a dead entry is dropped (<Name>)' -ForEach @(
+        @{ Name = 'the repository has none'; Absent = $true; Change = 'created' }
+        @{ Name = 'the repository has one'; Absent = $false; Change = 'modified' }
+    ) {
+        $root = Copy-Minimal
+        if ($Absent) {
+            Remove-Item -LiteralPath (Join-Path $root 'overrides.json')
+            $null = Update-RulebookEndpoints -RepositoryRoot $root
+        }
+        # AA0001 is Warning on strict.ci already (level:recommended): a dead entry next to a live one.
+        $set = @{ changes = @(
+                [ordered]@{ op = 'set'; id = 'AA0001'; action = 'Warning'; levels = @('strict'); stages = @('ci') }
+                [ordered]@{ op = 'set'; id = 'LC0015'; action = 'None'; levels = @('strict'); stages = @('ci') }
+            ) }
+        $plan = Invoke-RulebookChangeSet -RepositoryRoot $root -ChangeSet $set -WorkPath (Get-TestFolder)
+        $plan.Valid | Should-BeTrue
+        $plan.Items[0].NoOp | Should-BeTrue
+        $plan.OverridesChange.Change | Should-Be $Change
+        @($plan.Changes | Where-Object File -EQ 'overrides.json' | ForEach-Object Change) | Should-BeCollection @($Change)
     }
 
     It 'writes the removal of duplicate entries with the note duplicate entries removed' {
@@ -769,6 +862,31 @@ Describe 'Test-RulebookChangeSet: version and release' {
         $findings = @(Test-RulebookChangeSet -ChangeSet (Get-ChangeSetValue -Changes $Changes) -Inputs $inputs)
         $findings.Count | Should-Be 1
         $findings[0].Message | Should-Be $Message
+    }
+
+    It 'names <File> in a release finding for stages <Stages>' -ForEach @(
+        @{ Stages = @('ci'); File = 'quarantine.ci.json' }
+        @{ Stages = @('vnext', 'ci'); File = 'quarantine.vnext.json' }
+        @{ Stages = @('*'); File = 'quarantine.default.json' }
+    ) {
+        $findings = @(Test-RulebookChangeSet -ChangeSet (Get-ChangeSetValue -Changes @([ordered]@{ op = 'release'; id = 'LC9999'; stages = $Stages })) -Inputs $inputs)
+        $findings.Count | Should-Be 1
+        $findings[0].File | Should-Be $File
+    }
+
+    It 'names the file of the stage released twice, the known stage next to an unknown one, and no file without a known stage' {
+        $twice = Get-ChangeSetValue -Changes @([ordered]@{ op = 'release'; id = 'LC0099'; stages = @('ci') }, [ordered]@{ op = 'release'; id = 'LC0099'; stages = @('*') })
+        @(Test-RulebookChangeSet -ChangeSet $twice -Inputs $inputs)[0].File | Should-Be 'quarantine.ci.json'
+        $mixed = Get-ChangeSetValue -Changes @([ordered]@{ op = 'release'; id = 'LC0099'; stages = @('house', 'ci') })
+        @(Test-RulebookChangeSet -ChangeSet $mixed -Inputs $inputs)[0].File | Should-Be 'quarantine.ci.json'
+        foreach ($change in [ordered]@{ op = 'release'; id = 'LC0099'; stages = @('house') }, [ordered]@{ op = 'release'; id = 'LC0099' }) {
+            @(Test-RulebookChangeSet -ChangeSet (Get-ChangeSetValue -Changes @($change)) -Inputs $inputs)[0].File | Should-BeFalsy
+        }
+    }
+
+    It 'keeps overrides.json in a finding on a set next to a release' {
+        $set = Get-ChangeSetValue -Changes @([ordered]@{ op = 'release'; id = 'LC0099'; stages = @('ci') }, [ordered]@{ op = 'set'; id = 'LC9999'; action = 'None'; levels = @('*'); stages = @('ci') })
+        @(Test-RulebookChangeSet -ChangeSet $set -Inputs $inputs)[0].File | Should-Be 'overrides.json'
     }
 }
 

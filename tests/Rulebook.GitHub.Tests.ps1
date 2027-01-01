@@ -956,6 +956,19 @@ Describe 'The issue helpers of the issue path' {
         Should-Invoke Invoke-WebRequest -ModuleName Rulebook.GitHub -Times 1 -Exactly -ParameterFilter { $Uri -ceq 'https://api.github.com/repos/Contoso/rulebook/labels/rule%20change%3F' }
     }
 
+    It 'keeps a label name with a slash in one path segment' {
+        Mock Invoke-WebRequest -ModuleName Rulebook.GitHub -ParameterFilter { $Method -eq 'GET' } { Get-MockResponse -Json @{ name = 'x' } }
+        $null = Confirm-GitHubLabel -Repository 'Contoso/rulebook' -Name 'rulebook/change'
+        Should-Invoke Invoke-WebRequest -ModuleName Rulebook.GitHub -Times 1 -Exactly -ParameterFilter { $Uri -ceq 'https://api.github.com/repos/Contoso/rulebook/labels/rulebook%2Fchange' }
+    }
+
+    It 'splits -Part at the slash and keeps -Segment whole in Join-ApiPath' {
+        InModuleScope Rulebook.GitHub {
+            Join-ApiPath -Part 'repos', 'Contoso/rulebook', 'branches', 'feature/x#1' | Should-Be 'repos/Contoso/rulebook/branches/feature/x%231'
+            Join-ApiPath -Part 'repos', 'Contoso/rulebook', 'labels' -Segment 'area/x#1' | Should-Be 'repos/Contoso/rulebook/labels/area%2Fx%231'
+        }
+    }
+
     It 'finds the open pull request by head prefix across pages, not issue 123 for issue 12' {
         Mock Invoke-WebRequest -ModuleName Rulebook.GitHub -ParameterFilter { $Uri -eq 'https://api.github.com/repos/Contoso/rulebook/pulls?base=main&state=open&per_page=100' } {
             Get-MockResponse -Json (ConvertTo-Json -Compress -Depth 5 -InputObject @(
