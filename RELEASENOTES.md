@@ -12,6 +12,7 @@
 - Engine: the reference for the `dist-repo` publish target records its run in GitHub Actions ([#55](https://github.com/ALCops/rulebook-engine/issues/55))
 - Engine: board loop: `--hours` sets the time window of a run, 12 hours by default (was 8); an open run keeps the window in its run issue ([#184](https://github.com/ALCops/rulebook-engine/pull/184))
 - Engine: CI compiles a fixture AL project with the real AL compiler against every endpoint the Publish action stages, one compile per level and stage, and fails on a ruleset the compiler rejects, on AL1003 and when AA0137 does not come out at its Rulebook action ([#92](https://github.com/ALCops/rulebook-engine/issues/92))
+- Template smoke test: a script creates a repository from the template, runs its four workflows and records the outcomes; `tools/smoke/Invoke-TemplateSmoke.ps1` is run by hand under a personal account ([#93](https://github.com/ALCops/rulebook-engine/issues/93))
 
 ## v1.0.0-beta.10
 

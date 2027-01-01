@@ -21,7 +21,7 @@ How the engine is tested: the conventions the Pester suites follow, the fixtures
 ## 1. Conventions
 
 - **Framework.** Pester 6 with the `Should-*` assertions ([D39](../adr/0039-test-framework-is-pester-6.md)): `Should-Be`, `Should-BeCollection`, `Should-MatchString`, `Should-Throw -ExceptionMessage`, `Should-Invoke` (not `Should -Invoke`). A filtered mock has no fall-through: a call that matches no filter runs the real command.
-- **One suite per unit.** `tests/<Module>.Tests.ps1` per module (`Rulebook.Generate.Tests.ps1`), `tests/<Action>.Action.Tests.ps1` per action entry script, `tests/<Script>.Tests.ps1` per script under `scripts/` and `tools/ci/`, plus `Schemas.Tests.ps1`, `Fixtures.Tests.ps1`, `Docs.Tests.ps1` and `Smoke.Tests.ps1`. Inside a suite there is one `Describe` per function, or per check or topic where that reads better (the Validate suite has one `Describe` per check, `C1` to `C16`).
+- **One suite per unit.** `tests/<Module>.Tests.ps1` per module (`Rulebook.Generate.Tests.ps1`), `tests/<Action>.Action.Tests.ps1` per action entry script, `tests/<Script>.Tests.ps1` per script under `scripts/`, `tools/ci/` and `tools/smoke/`, plus `Schemas.Tests.ps1`, `Fixtures.Tests.ps1`, `Docs.Tests.ps1` and `Smoke.Tests.ps1`. Inside a suite there is one `Describe` per function, or per check or topic where that reads better (the Validate suite has one `Describe` per check, `C1` to `C16`).
 - **Module lifetime.** `BeforeAll` imports the modules with `Import-Module -Force` and dot-sources the helpers; `AfterAll` removes the modules, `Rulebook.Common` included, so the next suite starts clean.
 - **Files.** A case works on a copy in `TestDrive`, in a folder of its own (`Get-TestFolder`: `Join-Path $TestDrive <12 hex>`), never on the fixtures themselves.
 - **Action entry scripts** run in-process: `& $script:entry @Parameters 6>&1` with the console lines collected from the information stream, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, `GITHUB_REPOSITORY` and the token variables saved in `BeforeAll` and restored in `AfterAll`. The scripts re-import their modules with `-Force`, so a `Mock` does not reach the commands the modules call: the scripts have seams instead (`-PublishCommand`, `-TemplatePath` and `-InstalledTemplatePath`, `-PackageSource`, `-ApiUrl 'http://127.0.0.1:9'`, `-HugoPath` with the stand-in `tests/Helpers/HugoStub.ps1`). A `Mock` without `-ModuleName` does reach a command the script calls itself (the Publish action suite mocks `Install-Hugo` and `Resolve-RulebookPublishTarget` that way). A seam scriptblock that needs a test value captures it with `.GetNewClosure()`.
@@ -190,7 +190,7 @@ The line numbers are those of the WP12 testing-docs pull request on its Linux CI
 
 ## 7. Later layers
 
-D12 keeps v1 at Pester unit tests. Of the three heavier layers considered, the end-to-end compile is built as a CI job; the other two are documented here, not built.
+D12 keeps v1 at Pester unit tests. Of the three heavier layers considered, the end-to-end compile is built as a CI job and the template smoke test as a script run by hand; the endpoint snapshots are documented here, not built.
 
 ### 7.1 End-to-end compile
 
@@ -210,6 +210,38 @@ Comparing generated endpoints with committed snapshots adds nothing: the committ
 
 ### 7.3 Template smoke test
 
-Create a repository from the template (`gh repo create --template`), run its four workflows, assert their results, and delete the repository. It needs a token that may create and delete repositories, and the ALCops organization policy does not allow GitHub Actions to create or approve pull requests, so the test would run under a personal account, as the live runs of WP07 to WP11 did.
+[`tools/smoke/Invoke-TemplateSmoke.ps1`](../../tools/smoke/Invoke-TemplateSmoke.ps1) ([#93](https://github.com/ALCops/rulebook-engine/issues/93)) creates a public repository from the released template (`ALCops/rulebook@main`, with the engine at `v1`), runs its workflows and checks their outcomes. It is run by hand from a workstation with the login of `gh` (scopes `repo` and `workflow`) and creates the repository under a personal account: the ALCops organization policy does not allow GitHub Actions to create or approve pull requests.
 
-Spin-off: [#93](https://github.com/ALCops/rulebook-engine/issues/93), post-v1.
+```powershell
+./tools/smoke/Invoke-TemplateSmoke.ps1
+```
+
+The repository is `Arthurvdv/rulebook-smoke-<run id>`, where the run id is the UTC time `yyyyMMdd-HHmmss`; `-Owner` and `-RunId` change the two parts. **The script never deletes it**, also not after a failure: its owner deletes it by hand.
+
+| Workflow | How it runs | Passes when |
+|---|---|---|
+| Validate | It has no manual trigger: the run of the first push, which GitHub makes when it copies the template. | The run succeeds. |
+| Publish | It has no input to skip the deploy: the script commits a copy of the shipped `Publish.yaml` with `deploy: 'false'` and a `baseUrl` to the branch `smoke/publish-no-deploy-<run id>` and runs it there. `main` keeps the shipped file. | The run succeeds and its log has the "Staged … endpoints" line. |
+| Update Rulebook System Files | On `main` with the default inputs. The first update of a fresh repository opens a pull request that records the template commit; the script waits for Validate on it, squash-merges it and runs the workflow again. | Validate passes on that pull request (otherwise it is not merged) and a run reports "No updates available". |
+| Change Rule | On `main`: LC0031 to `None` on every level and stage. | The run reports a pull request of the repository and that pull request is open. On a repository where an earlier one is merged, the run reports "No change" and the merged pull request counts. |
+
+**The secret.** Update and Change Rule push with the `GHTOKENWORKFLOW` secret ([ghtokenworkflow.md](../../template/docs/ghtokenworkflow.md)), which the script never sets. Without it both runs fail with the message about the missing secret; the script then reports `needs-secret` for them and `incomplete` for the run, not a failure. To finish the checks, set the secret on that repository and run the script again on it:
+
+```powershell
+./tools/smoke/Invoke-TemplateSmoke.ps1 -Repository Arthurvdv/rulebook-smoke-<run id>
+```
+
+A failed check does not stop the others; the script throws at the end when one failed. Once the checks have run, it prints a Markdown record (one row per workflow with its run links, pull request, result and what was observed) and writes it to `-RecordPath` (default: the temp folder). A failed row keeps the links known at that moment. The Publish run GitHub starts for the first push on `main` fails, because a new repository has no Pages site; the script does not look at it. The suite `tests/Invoke-TemplateSmoke.Tests.ps1` runs the script against a mocked `gh`, the two checks with the secret included.
+
+#### Live run
+
+2027-01-01, all *observed*, result **incomplete**. Repository [Arthurvdv/rulebook-smoke-20270101-083729](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729), created from [ALCops/rulebook](https://github.com/ALCops/rulebook) at [def0516](https://github.com/ALCops/rulebook/commit/def05162b64f9f956d62bdb583a258ee456ab931), without the `GHTOKENWORKFLOW` secret. The table is a summary written by hand from the records of two calls, not the output of the script: the second run of a row is from a second call with `-Repository` on the same repository, which looked at the same Validate run. No pull request was opened. Both calls ran the first version of the script; the Validate check on the update pull request came later.
+
+| Workflow | Runs | Result | Observed |
+|---|---|---|---|
+| Validate | [53114151229](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114151229) | passed | validation passed on `main`; notice "template commit def0516 not recorded; run Update Rulebook System Files once" |
+| Publish (no deploy) | [53114212253](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114212253), [53114565748](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114565748) | passed | staged 12 endpoints and 12 skeletons; the repository has no Pages site |
+| Update Rulebook System Files | [53114278484](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114278484), [53114647660](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114647660) | needs-secret | "The GHTOKENWORKFLOW secret is needed to update system files." |
+| Change Rule | [53114308077](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114308077), [53114692935](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114692935) | needs-secret | "The GHTOKENWORKFLOW secret is needed to change a rule." |
+
+Not observed yet: an update that reports current and a rule change that opens its pull request; both need the secret.
