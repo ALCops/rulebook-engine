@@ -1415,9 +1415,10 @@ function Publish-RulebookUpdate {
 
     # The rulebook may sit in a folder of a bigger repository; the plan's paths are relative to that folder.
     $prefix = ''
-    if ($RepositoryRoot -and (Get-Command git -ErrorAction SilentlyContinue)) {
-        $show = & git -C $RepositoryRoot rev-parse --show-prefix 2>$null
-        if ($LASTEXITCODE -eq 0 -and $show) { $prefix = ([string]$show).Trim() }
+    if ($RepositoryRoot -and (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
+        # A relative root is relative to the PowerShell location; the git process starts in the process directory.
+        $show = Invoke-Git -Root $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RepositoryRoot) -Arguments @('rev-parse', '--show-prefix')
+        if ($show.ExitCode -eq 0) { $prefix = $show.Output.Trim() }
     }
 
     $newTitle = { param([string]$Sha) "[$UpdateBranch@$(Get-ShortSha $Sha)] $($script:TitlePrefix) $TemplateRepo - $(Get-ShortSha $Plan.TemplateSha)" }

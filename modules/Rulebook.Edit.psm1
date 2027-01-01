@@ -692,9 +692,9 @@ function Invoke-RulebookChangeSet {
         NoOp              = $false
         Title             = $null
     }
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        $head = & git -C $root rev-parse HEAD 2>$null
-        if ($LASTEXITCODE -eq 0 -and ([string]$head).Trim() -match '^[0-9a-f]{40}$') { $plan.HeadSha = ([string]$head).Trim() }
+    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+        $head = Invoke-Git -Root $root -Arguments @('rev-parse', 'HEAD')
+        if ($head.ExitCode -eq 0 -and $head.Output.Trim() -match '^[0-9a-f]{40}$') { $plan.HeadSha = $head.Output.Trim() }
     }
 
     # 1. The inputs and the change set.
@@ -1273,9 +1273,10 @@ function Publish-RulebookChange {
     # The rulebook may sit in a folder of a bigger repository; the plan's paths are relative to that folder.
     $prefix = ''
     $gitRoot = if ($RepositoryRoot) { $RepositoryRoot } else { $Plan.Root }
-    if ($gitRoot -and (Get-Command git -ErrorAction SilentlyContinue)) {
-        $show = & git -C $gitRoot rev-parse --show-prefix 2>$null
-        if ($LASTEXITCODE -eq 0 -and $show) { $prefix = ([string]$show).Trim() }
+    if ($gitRoot -and (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
+        # A relative root is relative to the PowerShell location; the git process starts in the process directory.
+        $show = Invoke-Git -Root $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($gitRoot) -Arguments @('rev-parse', '--show-prefix')
+        if ($show.ExitCode -eq 0) { $prefix = $show.Output.Trim() }
     }
     try {
         $clone = New-GitHubClone -RemoteUrl $RemoteUrl -Branch $BaseBranch -Path (Join-Path $WorkPath 'clone') -Token $Token -Actor $Actor
