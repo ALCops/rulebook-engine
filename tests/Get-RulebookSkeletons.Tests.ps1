@@ -49,6 +49,25 @@ BeforeAll {
         param([byte[]]$Left, [byte[]]$Right)
         return [System.Linq.Enumerable]::SequenceEqual($Left, $Right)
     }
+
+    function Write-RawText {
+        # Writes Text as UTF-8 exactly (no line-end normalization), with a byte order mark when asked.
+        param([string]$Path, [string]$Text, [switch]$Bom)
+        $parent = Split-Path -Parent $Path
+        if (-not (Test-Path -LiteralPath $parent)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
+        [byte[]]$bytes = $utf8.GetBytes($Text)
+        if ($Bom) { $bytes = [byte[]](0xEF, 0xBB, 0xBF) + $bytes }
+        [System.IO.File]::WriteAllBytes($Path, $bytes)
+        return $bytes
+    }
+
+    function Get-ServedInclude {
+        # The includedRuleSets value text of a served skeleton, as the site spells it.
+        param([string]$Name)
+        $text = $utf8.GetString((Get-StagedContent "skeletons/$Name"))
+        $null = $text -match '"includedRuleSets": (\[[^\r\n]*\])'
+        return $Matches[1]
+    }
 }
 
 AfterAll {
@@ -131,7 +150,7 @@ Describe 'Get-RulebookSkeletons.ps1' {
         $existing = Join-Path $folder 'ci.ruleset.json'
         Write-FixtureText -Path $existing -Text '{ "name": "mine", "rules": [ { "id": "AA0137", "action": "None" } ] }'
         $before = [System.IO.File]::ReadAllBytes($existing)
-        { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder } } | Should-Throw -ExceptionMessage '*ci.ruleset.json*Use -Force*project exceptions*'
+        { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder } } | Should-Throw -ExceptionMessage '*ci.ruleset.json*Use -RefreshInclude*keep your rules, or -Force to overwrite them (your project exceptions*'
         Test-SameContent ([System.IO.File]::ReadAllBytes($existing)) $before | Should-BeTrue
         @(Get-ChildItem -LiteralPath $folder -File).Count | Should-Be 1
         Should-Invoke Invoke-WebRequest -Times 0 -Exactly -ParameterFilter { [string]$Uri -like '*/skeletons/*' }
@@ -351,6 +370,130 @@ Describe 'Get-RulebookSkeletons.ps1' {
         { Invoke-Script @{ BaseUrl = $Value; Level = 'strict'; OutputPath = (Get-TestFolder) } } | Should-Throw -ExceptionMessage '-BaseUrl must be the address of the published Rulebook site, for example https://contoso.github.io/rulebook (https; http only for 127.0.0.1, localhost or [[]::1]; no query or fragment)*'
         Should-Invoke Invoke-WebRequest -Times 0 -Exactly
     }
+
+    Context '-RefreshInclude (#64)' {
+        It 'replaces only includedRuleSets and keeps the rules, the key order, the formatting, CRLF and the byte order mark' {
+            $folder = Get-TestFolder
+            $old = '[ { "action": "Default", "path": "https://old.example.com/rulebook/rulesets/recommended.ci.ruleset.json" } ]'
+            $before = "{`r`n    `"name`": `"My app / CI`",`r`n    `"rules`": [`r`n        { `"id`": `"AA0137`", `"action`": `"None`", `"justification`": `"Stra" + [char]0x00DF + "e`" }`r`n    ],`r`n    `"includedRuleSets`": $old,`r`n    `"x-team`": true`r`n}`r`n"
+            $null = Write-RawText -Path (Join-Path $folder 'ci.ruleset.json') -Text $before -Bom
+            $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            $expected = [byte[]](0xEF, 0xBB, 0xBF) + $utf8.GetBytes($before.Replace($old, (Get-ServedInclude 'strict.ci.ruleset.json')))
+            $written = [System.IO.File]::ReadAllBytes((Join-Path $folder 'ci.ruleset.json'))
+            Test-SameContent $written $expected | Should-BeTrue
+            $utf8.GetString($written) | Should-MatchString ([regex]::Escape("`"path`": `"$baseUrl/rulesets/strict.ci.ruleset.json`""))
+            @($run.Result | ForEach-Object Action) | Should-BeCollection @('Written', 'Refreshed', 'Written')
+            $run.Result[1].Bytes | Should-Be $expected.Length
+            ($run.Lines -join "`n") | Should-MatchString ([regex]::Escape("ci.ruleset.json: includedRuleSets <- $baseUrl/skeletons/strict.ci.ruleset.json (rules and the other keys kept)"))
+            # The files that did not exist are plain downloads.
+            Test-SameContent ([System.IO.File]::ReadAllBytes((Join-Path $folder 'default.ruleset.json'))) (Get-StagedContent 'skeletons/strict.default.ruleset.json') | Should-BeTrue
+            @(Get-ChildItem -LiteralPath $folder -Filter '*.tmp').Count | Should-Be 0
+        }
+
+        It 'does not write a file whose include is already the one of the skeleton' {
+            $folder = Get-TestFolder
+            foreach ($stage in 'default', 'ci', 'vnext') {
+                $text = $utf8.GetString((Get-StagedContent "skeletons/strict.$stage.ruleset.json")).Replace("`n}", ",`n  `"rules`": [ { `"id`": `"AA0137`", `"action`": `"None`" } ]`n}")
+                $null = Write-RawText -Path (Join-Path $folder "$stage.ruleset.json") -Text $text
+            }
+            $stamp = [datetime]::new(2020, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)
+            foreach ($file in Get-ChildItem -LiteralPath $folder -File) { $file.LastWriteTimeUtc = $stamp }
+            $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            @($run.Result | ForEach-Object Action) | Should-BeCollection @('Unchanged', 'Unchanged', 'Unchanged')
+            foreach ($file in Get-ChildItem -LiteralPath $folder -File) { $file.LastWriteTimeUtc | Should-Be $stamp }
+            ($run.Lines -join "`n") | Should-MatchString ([regex]::Escape("default.ruleset.json: includedRuleSets is already the one of $baseUrl/skeletons/strict.default.ruleset.json; not written"))
+        }
+
+        It 'adds includedRuleSets as the first key of a file without one and keeps comments and a trailing comma' {
+            $folder = Get-TestFolder
+            $before = "{`n  // our exceptions`n  `"rules`": [ { `"id`": `"AA0137`", `"action`": `"None`" }, ],`n}`n"
+            $null = Write-RawText -Path (Join-Path $folder 'vnext.ruleset.json') -Text $before
+            $null = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            $expected = "{`n  // our exceptions`n  `"includedRuleSets`": $(Get-ServedInclude 'strict.vnext.ruleset.json'),`n  `"rules`": [ { `"id`": `"AA0137`", `"action`": `"None`" }, ],`n}`n"
+            [System.IO.File]::ReadAllText((Join-Path $folder 'vnext.ruleset.json')) | Should-Be $expected
+        }
+
+        It 'writes the skeleton over an empty object and replaces an empty include array' {
+            $folder = Get-TestFolder
+            $null = Write-RawText -Path (Join-Path $folder 'default.ruleset.json') -Text "{ }`n"
+            $null = Write-RawText -Path (Join-Path $folder 'ci.ruleset.json') -Text "{`"includedRuleSets`":[],`"rules`":[{`"id`":`"AA0137`",`"action`":`"None`"}]}"
+            $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            Test-SameContent ([System.IO.File]::ReadAllBytes((Join-Path $folder 'default.ruleset.json'))) (Get-StagedContent 'skeletons/strict.default.ruleset.json') | Should-BeTrue
+            $run.Result[0].Action | Should-Be 'Written'
+            [System.IO.File]::ReadAllText((Join-Path $folder 'ci.ruleset.json')) | Should-Be "{`"includedRuleSets`":$(Get-ServedInclude 'strict.ci.ruleset.json'),`"rules`":[{`"id`":`"AA0137`",`"action`":`"None`"}]}"
+        }
+
+        It 'refuses an existing file that <Name> before any skeleton request and writes nothing' -ForEach @(
+            @{ Name = 'is not JSON'; Text = '{ "rules": [ '; Message = '*ci.ruleset.json cannot be refreshed: it is not valid JSON*Fix the file*' }
+            @{ Name = 'has an array root'; Text = '[ ]'; Message = '*ci.ruleset.json cannot be refreshed: its root is not a JSON object.' }
+            @{ Name = 'has two includes'; Text = '{ "includedRuleSets": [ { "action": "Default", "path": "a.ruleset.json" }, { "action": "Default", "path": "b.ruleset.json" } ] }'; Message = '*ci.ruleset.json cannot be refreshed: it has 2 entries in includedRuleSets*Edit the include by hand.' }
+            @{ Name = 'has an include that is not an array'; Text = '{ "includedRuleSets": "x" }'; Message = '*ci.ruleset.json cannot be refreshed: its includedRuleSets is not an array.' }
+            @{ Name = 'spells the key in another case'; Text = '{ "IncludedRuleSets": [] }'; Message = '*ci.ruleset.json cannot be refreshed: it has the key IncludedRuleSets; rename it to includedRuleSets.' }
+            @{ Name = 'is not UTF-8'; Text = $null; Message = '*ci.ruleset.json cannot be refreshed: it cannot be read as UTF-8 text*' }
+        ) {
+            $folder = Get-TestFolder
+            $path = Join-Path $folder 'ci.ruleset.json'
+            [void](New-Item -ItemType Directory -Path $folder)
+            if ($null -eq $Text) { [System.IO.File]::WriteAllBytes($path, [byte[]](0x7B, 0x22, 0xFF, 0x22, 0x3A, 0x31, 0x7D)) } else { $null = Write-RawText -Path $path -Text $Text }
+            $before = [System.IO.File]::ReadAllBytes($path)
+            { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true } } | Should-Throw -ExceptionMessage "Nothing was written. $Message"
+            Test-SameContent ([System.IO.File]::ReadAllBytes($path)) $before | Should-BeTrue
+            @(Get-ChildItem -LiteralPath $folder).Count | Should-Be 1
+            Should-Invoke Invoke-WebRequest -Times 0 -Exactly -ParameterFilter { [string]$Uri -like '*/skeletons/*' }
+        }
+
+        It 'writes nothing when a skeleton fails, also with existing files to refresh' {
+            $folder = Get-TestFolder
+            $before = Write-RawText -Path (Join-Path $folder 'ci.ruleset.json') -Text "{ `"includedRuleSets`": [], `"rules`": [ { `"id`": `"AA0137`", `"action`": `"None`" } ] }`n"
+            $script:siteResponses.Remove("$baseUrl/skeletons/strict.vnext.ruleset.json")
+            { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true } } | Should-Throw -ExceptionMessage "Nothing was written. $baseUrl/skeletons/strict.vnext.ruleset.json answers with HTTP 404."
+            Test-SameContent ([System.IO.File]::ReadAllBytes((Join-Path $folder 'ci.ruleset.json'))) $before | Should-BeTrue
+            @(Get-ChildItem -LiteralPath $folder).Count | Should-Be 1
+        }
+    }
+
+    Context '-WhatIf (#64)' {
+        It 'downloads and checks every skeleton, lists each file it would write and writes nothing' {
+            $folder = Join-Path (Get-TestFolder) '.rulebook'
+            $transcript = Join-Path $TestDrive "whatif-$([guid]::NewGuid().ToString('n')).txt"
+            $null = Start-Transcript -LiteralPath $transcript
+            try {
+                $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; WhatIf = $true }
+            } finally {
+                $null = Stop-Transcript
+            }
+            Test-Path -LiteralPath $folder | Should-BeFalse
+            Test-Path -LiteralPath (Split-Path -Parent $folder) | Should-BeFalse
+            $run.Result | Should-BeCollection @()
+            Should-Invoke Invoke-WebRequest -Times 3 -Exactly -ParameterFilter { [string]$Uri -like '*/skeletons/*' }
+            $text = Get-Content -LiteralPath $transcript -Raw
+            foreach ($stage in 'default', 'ci', 'vnext') {
+                $text | Should-MatchString ([regex]::Escape("What if: Performing the operation `"Write $baseUrl/skeletons/strict.$stage.ruleset.json`" on target `"")) -Because $stage
+            }
+        }
+
+        It 'lists the refresh of an existing file and leaves it as it is' {
+            $folder = Get-TestFolder
+            $before = Write-RawText -Path (Join-Path $folder 'ci.ruleset.json') -Text "{ `"includedRuleSets`": [], `"rules`": [ { `"id`": `"AA0137`", `"action`": `"None`" } ] }`n"
+            $transcript = Join-Path $TestDrive "whatif-$([guid]::NewGuid().ToString('n')).txt"
+            $null = Start-Transcript -LiteralPath $transcript
+            try {
+                $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true; WhatIf = $true }
+            } finally {
+                $null = Stop-Transcript
+            }
+            $run.Result | Should-BeCollection @()
+            Test-SameContent ([System.IO.File]::ReadAllBytes((Join-Path $folder 'ci.ruleset.json'))) $before | Should-BeTrue
+            @(Get-ChildItem -LiteralPath $folder).Count | Should-Be 1
+            (Get-Content -LiteralPath $transcript -Raw) | Should-MatchString ([regex]::Escape("What if: Performing the operation `"Replace includedRuleSets with the one of $baseUrl/skeletons/strict.ci.ruleset.json, keep the other keys`""))
+        }
+
+        It 'still refuses existing files without -Force or -RefreshInclude' {
+            $folder = Get-TestFolder
+            $null = Write-RawText -Path (Join-Path $folder 'ci.ruleset.json') -Text '{}'
+            { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; WhatIf = $true } } | Should-Throw -ExceptionMessage '*These files exist already: *ci.ruleset.json. Use -RefreshInclude*'
+        }
+    }
 }
 
 Describe 'Get-RulebookSkeletons.ps1 source' {
@@ -375,6 +518,10 @@ Describe 'Get-RulebookSkeletons.ps1 parameter binding' {
     It 'rejects a stray positional value' {
         # PositionalBinding = $false (#61): every caller binds by name, so a stray value fails before the script runs.
         { & $script:entry -BaseUrl 'https://127.0.0.1:9/rulebook' -Level strict -OutputPath $TestDrive 'stray' } | Should-Throw -ExceptionType ([System.Management.Automation.ParameterBindingException]) -ExceptionMessage '*positional parameter*stray*'
+    }
+
+    It 'rejects -Force together with -RefreshInclude' {
+        { & $script:entry -BaseUrl 'https://127.0.0.1:9/rulebook' -Level strict -OutputPath $TestDrive -Force -RefreshInclude } | Should-Throw -ExceptionType ([System.Management.Automation.ParameterBindingException]) -ExceptionMessage '*Parameter set cannot be resolved*'
     }
 
     It 'rejects a -Ref with ..' {
