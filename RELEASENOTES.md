@@ -10,6 +10,7 @@
 - Deprecations: publish target gist is dropped (D62); `publish.target` `gist` and `publish.gistId` are deprecated, Validate warns about both on every run, and after 2027-06-30 they are errors and leave the settings schema. The target was never implemented, so nothing publishes differently; a repository that sets it switches to `pages` or `dist-repo`. The template gets `docs/deprecations.md`, which lists every deprecation by date ([#57](https://github.com/ALCops/rulebook-engine/issues/57))
 - Init script: `-RefreshInclude` rewrites only `includedRuleSets` of the `.rulebook` files of an AL project and keeps the project exceptions in `rules`, for a change of level or `baseUrl`; `-WhatIf` lists what would be written without writing. `Get-RulebookSkeletons.ps1` without the new switches behaves as before, except that the message about existing files now names `-RefreshInclude`; the result objects get an `Action` property (`Written`, `Refreshed` or `Unchanged`) ([#64](https://github.com/ALCops/rulebook-engine/issues/64))
 - Engine: the reference for the `dist-repo` publish target records its run in GitHub Actions ([#55](https://github.com/ALCops/rulebook-engine/issues/55))
+- Engine: board loop: `--hours` sets the time window of a run, 12 hours by default (was 8); an open run keeps the window in its run issue ([#184](https://github.com/ALCops/rulebook-engine/pull/184))
 
 ## v1.0.0-beta.10
 

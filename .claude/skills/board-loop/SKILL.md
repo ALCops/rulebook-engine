@@ -1,7 +1,7 @@
 ---
 name: board-loop
 description: One tick of the unattended board loop - picks the next Todo issue of the project board in config.json, builds it on a branch with an executor subagent, reviews it, opens and squash-merges the pull request, and files what it cannot settle as issues for the maintainer. Use only when the user runs /board-loop, or when a /loop tick asks for it; never on your own initiative.
-argument-hint: "[--dry-run] [--issue <n>]"
+argument-hint: "[--hours <h>] [--dry-run] [--issue <n>]"
 ---
 
 # Board loop: one tick
@@ -10,7 +10,7 @@ One tick works one issue from start to finish, then schedules the next tick or e
 
 Read `config.json` next to this file first; every name below in `config.*` comes from it. Paths in the config are relative to the root of the main checkout of the repository that holds this skill (`git worktree list | head -1`, also when the session runs in a worktree). Mechanics (exact `gh` commands with the ids from the config) are in [references/gh-recipes.md](references/gh-recipes.md), the subagent briefs in [references/executor-brief.md](references/executor-brief.md) and [references/reviewer-brief.md](references/reviewer-brief.md), the texts to post in [references/templates.md](references/templates.md). Read the recipes before the first `gh` call of a session and the briefs before spawning.
 
-Arguments (`$ARGUMENTS`): `--dry-run` runs steps 1 and 2 as a report only: it writes nothing (no run issue, no finishing of a stale run, no resume, no board change), prints the run state and the next ten pickable items, and stops. `--issue <n>` picks that issue instead of the first pickable one; it must be pickable.
+Arguments (`$ARGUMENTS`): `--dry-run` runs steps 1 and 2 as a report only: it writes nothing (no run issue, no finishing of a stale run, no resume, no board change), prints the run state and the next ten pickable items, and stops. `--issue <n>` picks that issue instead of the first pickable one; it must be pickable. `--hours <h>` is the time window in hours of the run this command starts (a positive number, `1.5` is allowed); without it the window is `config.caps.runHours`. A value that is not a positive number: say so and stop before anything is written (under `/loop` with ScheduleWakeup `stop: true`). Under `/loop` the arguments come back with every tick; `--hours` counts only on the tick that creates the run issue.
 
 ## Hard rules (also in the briefs)
 
@@ -26,9 +26,11 @@ Arguments (`$ARGUMENTS`): `--dry-run` runs steps 1 and 2 as a report only: it wr
 
 The current run is the newest open issue with label `config.labels.runSummary` whose body has no `Ended:` line (recipe R0).
 
-- None: create one from the *Run summary* template with `Started:` now in UTC; it is not placed on the board. With `--dry-run` create nothing and use now as the run start.
-- One whose `Started:` is more than `config.caps.runHours` ago: the cap is reached (whether by this loop or by an earlier session that left it). Finish it (step 8, reason "run cap", which parks its interrupted items) and stop; a new run starts with the next `/board-loop` or `/loop /board-loop` the user runs. With `--dry-run` only report it and use now as the run start.
-- Otherwise it is the current run; its `Started:` time is the run start used by step 2.
+- None: create one from the *Run summary* template with `Started:` now in UTC and the window (`--hours`, otherwise `config.caps.runHours`) in its `Cap:` line; it is not placed on the board. With `--dry-run` create nothing, use now as the run start and print the window the run would get.
+- One whose `Started:` is longer ago than the window in its `Cap:` line (`config.caps.runHours` only when that line has no hours; never `--hours`): the cap is reached (whether by this loop or by an earlier session that left it). Finish it (step 8, reason "run cap", which parks its interrupted items) and stop; a new run starts with the next `/board-loop` or `/loop /board-loop` the user runs. When `--hours` was given, say that it started no run: this tick only closed the old one, and the same command again starts a run with that window. With `--dry-run` only report it and use now as the run start.
+- Otherwise it is the current run; its `Started:` time is the run start used by step 2. It keeps its window (the `Cap:` line, or `config.caps.runHours` when that line has no hours): when `--hours` names another one, say that the open run keeps its `<n>` h and go on. The maintainer changes the window of an open run by editing that line on the run issue.
+
+The window is checked at the start of a tick only: an item picked inside it is finished, so a run can end later than its window.
 
 Resume rule: an item line in the *Items* table whose outcome is still `in progress` was interrupted (with `--dry-run` only report it). Find what exists in every repository of its `repos:` note, in this order: the pull requests of the repository itself (never from a fork: `isCrossRepository` false) whose head starts with `loop/<n>-` (`gh pr list --state all` filtered on `headRefName`, recipe R6; the remote branch is deleted on merge, so a merged pull request is found only this way), the remote branch (`git ls-remote --heads origin 'loop/<n>-*'`), the local branch and its worktree (`git -C <path> branch --list 'loop/<n>-*'`, `git -C <path> worktree list`). An open pull request wins over a merged one; a repository whose pull request for this item is merged does not "follow" again. Then take the first case that matches, in this order:
 
@@ -105,7 +107,7 @@ Then stop. Under `/loop`: call ScheduleWakeup with `stop: true`. Otherwise just 
 
 ## Next tick
 
-When the item is done (merged or parked) and the run goes on: under `/loop` call ScheduleWakeup with `delaySeconds` 60, `noop` false, `prompt` exactly as the loop reminder gives it (`/board-loop`), `reason` "next board item"; otherwise finish with a two-line summary and say that `/board-loop` picks the next item.
+When the item is done (merged or parked) and the run goes on: under `/loop` call ScheduleWakeup with `delaySeconds` 60, `noop` false, `prompt` exactly as the loop reminder gives it (`/board-loop` with its arguments, such as `--hours 16`), `reason` "next board item"; otherwise finish with a two-line summary and say that `/board-loop` picks the next item.
 
 ## Live runs
 
