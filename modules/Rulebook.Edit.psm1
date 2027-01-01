@@ -21,6 +21,8 @@ Import-Module (Join-Path $PSScriptRoot 'Rulebook.Quarantine.psd1')
 $script:ChangeSetVersion = 1
 $script:ChangeSetSchemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'schemas' 'rulebook-changeset.schema.json'))
 $script:NoResponse = '_No response_'
+# The field labels of template/.github/ISSUE_TEMPLATE/rulebook-change.yml: the headings an issue body splits at.
+$script:IssueFormLabels = @('Changes', 'Note')
 # The schema file name; the URL is built at call time from the engine ref (Get-RulebookSchemaUrl, D52).
 $script:OverridesSchemaName = 'rulebook-overrides.schema.json'
 $script:OverridesFile = 'overrides.json'
@@ -225,26 +227,44 @@ function Test-ChangeSetVersion {
     return [double]$Value -eq [double]$script:ChangeSetVersion
 }
 
-function Get-FencedBlock {
-    # The content of the first fenced code block in -Lines (the CommonMark fence rule of Limit-SummaryText: up to
-    # three spaces, three or more backticks or tildes, an info string after it, closed by a line of the same character
-    # at least as long and nothing else). An unclosed fence runs to the end; $null when there is no fence.
-    param([AllowEmptyCollection()][string[]]$Lines)
-    $fence = $null
-    $content = [System.Collections.Generic.List[string]]::new()
-    foreach ($line in @($Lines)) {
-        $marker = [regex]::Match($line, '^[ ]{0,3}(`{3,}|~{3,})')
-        if ($null -eq $fence) {
-            if ($marker.Success -and -not ($marker.Groups[1].Value[0] -ceq '`' -and $line.Substring($marker.Length).Contains('`'))) { $fence = $marker.Groups[1].Value }
-            continue
-        }
-        if ($marker.Success -and $marker.Groups[1].Value[0] -ceq $fence[0] -and $marker.Groups[1].Value.Length -ge $fence.Length -and $line.Trim() -ceq $marker.Groups[1].Value) {
-            return ($content -join "`n")
-        }
-        $content.Add($line)
+function Get-FenceMarker {
+    # The run of three or more backticks or tildes that starts -Line after up to three spaces; '' for any other line.
+    param([AllowEmptyString()][string]$Line)
+    return [regex]::Match($Line, '^[ ]{0,3}(`{3,}|~{3,})').Groups[1].Value
+}
+
+function Get-FenceOpening {
+    # The marker of a line that opens a fenced code block, '' otherwise (the CommonMark fence rule of
+    # Limit-SummaryText: an info string may follow, without a backtick after a backtick fence).
+    param([AllowEmptyString()][string]$Line)
+    $marker = Get-FenceMarker -Line $Line
+    if ($marker.StartsWith('`') -and $Line.TrimStart(' ').Substring($marker.Length).Contains('`')) { return '' }
+    return $marker
+}
+
+function Find-FenceEnd {
+    # The index of the line that closes the fence -Marker opened at line -Start: the same character, at least as long
+    # and nothing else. -1 when the fence is never closed.
+    param([AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines, [int]$Start, [string]$Marker)
+    for ($i = $Start + 1; $i -lt $Lines.Count; $i++) {
+        $closing = Get-FenceMarker -Line $Lines[$i]
+        if ($closing.StartsWith($Marker, [System.StringComparison]::Ordinal) -and $Lines[$i].Trim() -ceq $closing) { return $i }
     }
-    if ($null -eq $fence) { return $null }
-    return ($content -join "`n")
+    return -1
+}
+
+function Get-FencedBlock {
+    # The content of the first fenced code block in -Lines. An unclosed fence runs to the end; $null when there is no
+    # fence.
+    param([AllowEmptyCollection()][string[]]$Lines)
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $marker = Get-FenceOpening -Line $Lines[$i]
+        if ($marker -eq '') { continue }
+        $end = Find-FenceEnd -Lines $Lines -Start $i -Marker $marker
+        if ($end -lt 0) { $end = $Lines.Count }
+        return (@($Lines | Select-Object -Skip ($i + 1) -First ($end - $i - 1)) -join "`n")
+    }
+    return $null
 }
 
 #endregion
@@ -1108,12 +1128,14 @@ function ConvertFrom-RulebookIssueBody {
     The change set text and the note of a rulebook-change issue body: { ChangesText, Note, Errors }.
     .DESCRIPTION
     The body as GitHub renders the issue form: one '### <label>' section per field. CRLF becomes LF; a $null body is
-    ''. Sections split at a line '### <label>' (trailing blanks ignored; other heading levels do not split); text above
-    the first one is ignored. ChangesText is the content of the first fenced code block (``` or ~~~, info string
-    optional, an unclosed fence runs to the end of the section) in the first section headed exactly 'Changes', or the
-    section text itself when it has no fence, trimmed. Note is the first section headed 'Note', trimmed; GitHub's
-    '_No response_' for an empty field and an absent section are ''. Errors lists a missing Changes section and an empty
-    Changes field; every other section and every later code block is ignored. Returns data, never throws.
+    ''. Sections split at a line '### Changes' or '### Note', the labels of the form (case-sensitive, trailing blanks
+    ignored), outside a closed fenced code block; any other heading is content of its section. An unclosed fence hides
+    no heading. Text above the first section is ignored. ChangesText is the content of the first fenced code block
+    (``` or ~~~, info string optional, an unclosed fence runs to the end of the section) in the first section headed
+    exactly 'Changes', or the section text itself when it has no fence, trimmed. Note is the first section headed
+    'Note', trimmed; GitHub's '_No response_' for an empty field and an absent section are ''. Errors lists a missing
+    Changes section and an empty Changes field; a later section with the same label and every later code block of
+    Changes are ignored. Returns data, never throws.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -1123,10 +1145,23 @@ function ConvertFrom-RulebookIssueBody {
     $text = $Body.Replace("`r`n", "`n").Replace("`r", "`n")
     $sections = [System.Collections.Generic.List[object]]::new()
     $current = $null
-    foreach ($line in $text.Split("`n")) {
+    $bodyLines = $text.Split("`n")
+    # Per fence character the shortest marker found unclosed: a longer one further down is unclosed too, so a body of
+    # unclosed fences is not searched to its end for each of them.
+    $unclosed = @{ '`' = [int]::MaxValue; '~' = [int]::MaxValue }
+    $fenceEnd = -1
+    for ($i = 0; $i -lt $bodyLines.Count; $i++) {
+        $line = $bodyLines[$i]
+        if ($i -gt $fenceEnd) {
+            $marker = Get-FenceOpening -Line $line
+            if ($marker -ne '' -and $marker.Length -lt $unclosed[$marker.Substring(0, 1)]) {
+                $end = Find-FenceEnd -Lines $bodyLines -Start $i -Marker $marker
+                if ($end -lt 0) { $unclosed[$marker.Substring(0, 1)] = $marker.Length } else { $fenceEnd = $end }
+            }
+        }
         # A prefix test and a trim, not a regex: a lazy group before trailing blanks is quadratic on a long line.
-        $heading = if ($line.StartsWith('### ', [System.StringComparison]::Ordinal)) { $line.Substring(4).TrimEnd() } else { '' }
-        if ($heading -ne '') {
+        $heading = if ($i -gt $fenceEnd -and $line.StartsWith('### ', [System.StringComparison]::Ordinal)) { $line.Substring(4).TrimEnd() } else { '' }
+        if ($script:IssueFormLabels -ccontains $heading) {
             $current = [pscustomobject]@{ Heading = $heading; Lines = [System.Collections.Generic.List[string]]::new() }
             $sections.Add($current)
         } elseif ($null -ne $current) {

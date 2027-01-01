@@ -18,6 +18,7 @@
 - Engine: the Scan suite covers the pull request body and job summary sections for newly advertised ids, released quarantine entries, validation warnings and more new ids than the row limit ([#98](https://github.com/ALCops/rulebook-engine/issues/98))
 - Engine: a compat CI job compares the schemas, settings keys, Validate check severities, action inputs and file classes with the last release and fails on a break that no expired deprecation covers ([#106](https://github.com/ALCops/rulebook-engine/issues/106))
 - Docs: updating.md describes the release notes section of the update pull request as the deploy writes it today ([#115](https://github.com/ALCops/rulebook-engine/issues/115))
+- Apply Rulebook Change: a note with its own ### heading, or a fenced ### Changes, is no longer cut at that line ([#119](https://github.com/ALCops/rulebook-engine/issues/119))
 
 ## v1.0.0-beta.10
 
