@@ -84,7 +84,7 @@ The branch is `update-rulebook-system-files/<branch>/<yyMMddHHmmss>`, and the pu
 3. **Skipped: local changes**, when site or documentation files were kept.
 4. **Notes**, for example a file the template no longer ships.
 5. **Validation warnings**, when the updated repository has any.
-6. **Release notes**, when the template ships `.github/RELEASENOTES.copy.md` (planned): the part that is newer than your copy, or "No release notes available". Without that file the section is left out.
+6. **Release notes**: the part of the template's `.github/RELEASENOTES.copy.md` above the newest version heading of your copy, or "No release notes available" when there is no newer version. You get all of it when you have no copy yet, or when the template's file does not have that heading. Every deploy of the template writes the file; the section is left out only when your `templateUrl` points at a template without it.
 
 A very long body is shortened below GitHub's limit: the release notes go first, then endpoint tables. The job summary of the run has the full lists. The Validate workflow runs on the pull request like on any other.
 
