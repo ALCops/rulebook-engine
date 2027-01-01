@@ -70,6 +70,8 @@ Describe 'Compare-ContractSchema' {
         @{ Name = 'a closed object that was open'; Old = '{"properties":{"a":{}}}'; New = '{"properties":{"a":{}},"additionalProperties":false}'; Items = @(':additionalProperties') }
         @{ Name = 'a typed property on an open object'; Old = '{}'; New = '{"properties":{"a":{"type":"string"}}}'; Items = @('a:type') }
         @{ Name = 'a narrowed patternProperties entry'; Old = '{"patternProperties":{"^a":{}}}'; New = '{"patternProperties":{"^a":{"type":"string"}}}'; Items = @('/^a/:type') }
+        @{ Name = 'a new pattern that also covers a listed property'; Old = '{"properties":{"ab":{}},"additionalProperties":false}'; New = '{"properties":{"ab":{}},"patternProperties":{"^a":{"type":"string"}},"additionalProperties":false}'; Items = @('ab:type') }
+        @{ Name = 'a new pattern that may overlap an old one'; Old = '{"patternProperties":{"^a":{}},"additionalProperties":false}'; New = '{"patternProperties":{"^a":{},"^ab":{"type":"string"}},"additionalProperties":false}'; Items = @('/^ab/:type') }
         @{ Name = 'each removed enum value'; Old = '{"enum":["a","b","c",null]}'; New = '{"enum":["a"]}'; Items = @('=b', '=c', '=null') }
         @{ Name = 'an enum where there was none'; Old = '{"type":"string"}'; New = '{"type":"string","enum":["a"]}'; Items = @(':enum') }
         @{ Name = 'a changed const'; Old = '{"const":1}'; New = '{"const":2}'; Items = @('=1') }
@@ -89,6 +91,7 @@ Describe 'Compare-ContractSchema' {
         @{ Name = 'anyOf turned into oneOf'; Old = '{"anyOf":[{"const":1}]}'; New = '{"oneOf":[{"const":1}]}'; Items = @(':oneOf') }
         @{ Name = 'an added allOf branch'; Old = '{"allOf":[{"minLength":1}]}'; New = '{"allOf":[{"minLength":1},{"maxLength":9}]}'; Items = @('allOf[1]:maxLength') }
         @{ Name = 'a new requirement under the same condition'; Old = '{"if":{"const":1},"then":{}}'; New = '{"if":{"const":1},"then":{"required":["a"]}}'; Items = @('then.a:required') }
+        @{ Name = 'several new requirements against the branch with the same condition'; Old = '{"allOf":[{"if":{"const":1},"then":{"required":["a"]}},{"if":{"const":2},"then":{"required":["b"]}}]}'; New = '{"allOf":[{"if":{"const":1},"then":{"required":["a"]}},{"if":{"const":2},"then":{"required":["b","c","d"]}}]}'; Items = @('allOf[1].then.c:required', 'allOf[1].then.d:required') }
         @{ Name = 'an added condition'; Old = '{}'; New = '{"if":{"const":1},"then":{"required":["a"]}}'; Items = @(':if') }
         @{ Name = 'a change behind a $ref'; Old = '{"$defs":{"s":{"minLength":1}},"properties":{"a":{"$ref":"#/$defs/s"}}}'; New = '{"$defs":{"s":{"minLength":2}},"properties":{"a":{"$ref":"#/$defs/s"}}}'; Items = @('a:minLength') }
     ) {
@@ -100,6 +103,7 @@ Describe 'Compare-ContractSchema' {
         @{ Name = 'an added enum value, type and wider bounds'; Old = '{"enum":["a"],"minLength":2,"maxLength":3}'; New = '{"enum":["a","b"],"type":["string","null"],"minLength":1,"maxLength":4}' }
         @{ Name = 'removed constraints'; Old = '{"required":["a"],"pattern":"x","not":{"const":1},"items":{"type":"string"},"additionalProperties":false,"contains":{},"uniqueItems":true}'; New = '{}' }
         @{ Name = 'integer widened to number'; Old = '{"type":"integer"}'; New = '{"type":"number"}' }
+        @{ Name = 'a listed property moved under an equal pattern'; Old = '{"properties":{"ab":{"type":"string"}},"additionalProperties":false}'; New = '{"patternProperties":{"^a":{"type":"string"}},"additionalProperties":false}' }
         @{ Name = 'changed descriptions and a deprecated mark'; Old = '{"properties":{"a":{"description":"x"}}}'; New = '{"properties":{"a":{"description":"y","deprecated":true}}}' }
         @{ Name = 'a renamed $defs entry'; Old = '{"$defs":{"s":{"minLength":1}},"items":{"$ref":"#/$defs/s"}}'; New = '{"$defs":{"t":{"minLength":1}},"items":{"$ref":"#/$defs/t"}}' }
         @{ Name = 'a schema wrapped in anyOf with another branch'; Old = '{"type":"string"}'; New = '{"anyOf":[{"type":"array"},{"type":"string"}]}' }
@@ -129,6 +133,8 @@ Describe 'Compare-ContractCheck' {
         @{ Name = 'a warning that became an error'; Old = "Add-Finding -Rule C9 -Severity warning -Message 'an entry does nothing'"; New = "Add-Finding -Rule C9 -Severity error -Message 'an entry does nothing'"; Change = 'the severity went from warning to error' }
         @{ Name = 'the same under a reworded message'; Old = "Add-Finding -Rule C9 -Severity warning -Message 'an entry does nothing'"; New = "Add-Finding -Rule C9 -Severity error -Message 'this entry does nothing'"; Change = 'the severity went from warning to error' }
         @{ Name = 'a warning that became conditional'; Old = "Add-Finding -Rule C9 -Severity warning -Message 'x'"; New = "Add-Finding -Rule C9 -Severity `$severity -Message 'x'"; Change = 'the severity went from warning to conditional' }
+        @{ Name = 'a warning that is an error in one branch'; Old = "Add-Finding -Rule C9 -Severity warning -Message 'x'"; New = "if (`$a) { `$s = 'error' } else { `$s = 'warning' }; Add-Finding -Rule C9 -Severity `$s -Message 'x'"; Change = 'the severity went from warning to conditional' }
+        @{ Name = 'an error that is only sometimes lowered again'; Old = "Add-Finding -Rule C9 -Severity warning -Message 'x'"; New = "[string]`$s = 'error'; if (`$a) { `$s = 'warning' }; Add-Finding -Rule C9 -Severity `$s -Message 'x'"; Change = 'the severity went from warning to conditional' }
         @{ Name = 'a new check that starts as an error'; Old = "Add-Finding -Rule C9 -Severity error -Message 'x'"; New = "Add-Finding -Rule C9 -Severity error -Message 'x'; Add-Finding -Rule C17 -Severity error -Message 'x'"; Change = 'a new check starts as error, not as a warning' }
         @{ Name = 'a deprecation that became a plain error'; Old = "`$s = if (`$d.Expired) { 'error' } else { 'warning' }; Add-Finding -Rule C5 -Severity `$s -Message 'x'"; New = "Add-Finding -Rule C5 -Severity error -Message 'x'"; Change = 'the severity went from deprecation to error' }
     ) {
@@ -145,17 +151,21 @@ Describe 'Compare-ContractCheck' {
     }
 
     It 'reads the calls of a function that passes its -Rule on' {
-        $wrapper = "function Test-File { param(`$Rule) Add-Finding -Rule `$Rule -Severity error -Message 'no match' }; function Test-All { Add-Finding -Rule C1 -Severity warning -Message 'x'"
+        $wrapper = "function Test-File { param(`$Rule) Add-Finding -Rule `$Rule -Severity error -Message 'no match' }; function Test-All { Test-File -Path 'z.json' -Rule C1"
         $findings = @(Compare-ContractCheck -Baseline "$wrapper }" -Candidate "$wrapper; Test-File -Path 'a.json' -Rule C2 }")
         @($findings | ForEach-Object Item) | Should-BeCollection @("C2: Test-File -Path 'a.json'")
     }
 
-    It 'throws on a call it cannot read: <Call>' -ForEach @(
-        @{ Call = 'Add-Finding @splat' }
-        @{ Call = 'Add-Finding -Rule C1 -Severity $unknown -Message x' }
-        @{ Call = 'Add-Finding -Rule C1 -Message x' }
+    It 'throws on a call it cannot read (<Message>): <Call>' -ForEach @(
+        @{ Call = 'Add-Finding @splat'; Message = '*splatted*' }
+        @{ Call = 'Add-Finding -Rule C1 -Severity $unknown -Message x'; Message = '*has no assignment*' }
+        @{ Call = 'Add-Finding -Rule C1 -Message x'; Message = '*without a readable -Severity*' }
+        @{ Call = "foreach (`$r in 'C17') { Add-Finding -Rule `$r -Severity error -Message 'brand new' }"; Message = '*not the unchanged -Rule parameter*' }
+        @{ Call = 'param($Rule) $Rule = "C17"; Add-Finding -Rule $Rule -Severity error -Message x }; function Test-All { Test-It -Rule C1'; Message = '*not the unchanged -Rule parameter*' }
+        @{ Call = 'param($Rule) Add-Finding -Rule $Rule -Severity error -Message x'; Message = '*nothing calls it*' }
+        @{ Call = "}; Add-Finding -Rule C1 -Severity error -Message x; function Test-Other {"; Message = '*outside a function*' }
     ) {
-        { Get-ContractCheck -Source "function Test-It { $Call }" } | Should-Throw
+        { Get-ContractCheck -Source "function Test-It { $Call }" } | Should-Throw -ExceptionMessage $Message
     }
 }
 
@@ -203,6 +213,7 @@ runs:
     It 'throws on a layout it does not read' {
         { Get-ContractAction -Text "inputs:`n  one: { required: true }" } | Should-Throw -ExceptionMessage '*Line 2*'
         { Get-ContractAction -Text 'inputs: { one: {} }' } | Should-Throw -ExceptionMessage '*Line 1*'
+        { Get-ContractAction -Text "inputs:`n  one:`n    required:`n      true" } | Should-Throw -ExceptionMessage '*Line 3*'
     }
 }
 
@@ -233,7 +244,11 @@ Describe 'Resolve-ContractFinding' {
     }
 
     It 'allows a finding allowed.json lists' {
-        (Resolve-ContractFinding -Findings $script:finding -Allowances ([pscustomobject]@{ Key = 'settings:publish.gistId'; Reason = 'r'; Decision = '#1'; Date = '2027-01-01' })).Status | Should-Be 'allowed'
+        (Resolve-ContractFinding -Findings $script:finding -Allowances ([pscustomobject]@{ Key = 'settings:publish.gistId'; Change = 'removed'; Reason = 'r'; Decision = '#1'; Date = '2027-01-01' })).Status | Should-Be 'allowed'
+    }
+
+    It 'does not stretch an allowance to another change of the same item' {
+        (Resolve-ContractFinding -Findings $script:finding -Allowances ([pscustomobject]@{ Key = 'settings:publish.gistId'; Change = 'the default changed from a to b'; Reason = 'r'; Decision = '#1'; Date = '2027-01-01' })).Status | Should-Be 'breaking'
     }
 }
 
@@ -242,9 +257,19 @@ Describe 'allowed.json' {
         @(Read-ContractAllowance -Path (Join-Path $script:root 'tools' 'compat' 'allowed.json')) | ForEach-Object { $_.Key | Should-MatchString '^(schema|settings|validate|action|fileClass):\S' }
     }
 
+    It 'reads the date as text and uses no parameter that pwsh 7.4 lacks' {
+        $file = Join-Path $TestDrive 'dated.json'
+        [System.IO.File]::WriteAllText($file, '{ "allowed": [ { "surface": "schema", "item": "x", "change": "c", "reason": "r", "decision": "#1", "date": "2027-01-02" } ] }')
+        (Read-ContractAllowance -Path $file).Date | Should-Be '2027-01-02'
+        foreach ($name in 'RulebookContract.psm1', 'Compare-RulebookContract.ps1') {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:root 'tools' 'compat' $name), [ref]$null, [ref]$null)
+            @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandParameterAst] -and $node.ParameterName -ieq 'DateKind' }, $true)).Count | Should-Be 0
+        }
+    }
+
     It 'throws on an entry without a reason' {
         $file = Join-Path $TestDrive 'incomplete.json'
-        [System.IO.File]::WriteAllText($file, '{ "allowed": [ { "surface": "schema", "item": "x", "decision": "#1", "date": "2027-01-01" } ] }')
+        [System.IO.File]::WriteAllText($file, '{ "allowed": [ { "surface": "schema", "item": "x", "change": "c", "decision": "#1", "date": "2027-01-01" } ] }')
         { Read-ContractAllowance -Path $file } | Should-Throw -ExceptionMessage '*no reason*'
     }
 }
@@ -283,9 +308,10 @@ Describe 'Compare-RulebookContract.ps1' {
 
     It 'names an allowance no finding uses' {
         $file = Join-Path $TestDrive 'unused.json'
-        [System.IO.File]::WriteAllText($file, '{ "allowed": [ { "surface": "schema", "item": "x", "reason": "r", "decision": "#1", "date": "2027-01-01" } ] }')
+        [System.IO.File]::WriteAllText($file, '{ "allowed": [ { "surface": "schema", "item": "x", "change": "c", "reason": "r", "decision": "#1", "date": "2027-01-01" } ] }')
         $run = Invoke-Entry @{ Baseline = Initialize-MiniCheckout; Candidate = Initialize-MiniCheckout; AllowedPath = $file }
         $run.ExitCode | Should-Be 0
         $run.Lines | Should-ContainCollection @('No longer needed in unused.json: schema:x')
+        $run.Summary | Should-MatchString '(?m)^- schema:x$'
     }
 }

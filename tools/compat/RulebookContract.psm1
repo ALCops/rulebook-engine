@@ -131,12 +131,16 @@ function Get-SubSchema {
 }
 
 function Get-PropertySchema {
-    # What a schema asks of a property it does not list: the first matching pattern, else additionalProperties.
+    # Every schema a property must match: its own, the one of each matching pattern, and additionalProperties when
+    # there is neither.
     param([Parameter(Mandatory)]$Node, [Parameter(Mandatory)][string]$Name)
+    $schemas = [System.Collections.Generic.List[object]]::new()
+    if ($Node.Contains('properties') -and $Node['properties'].Contains($Name)) { $schemas.Add($Node['properties'][$Name]) }
     if ($Node.Contains('patternProperties')) {
-        foreach ($pattern in [string[]]@($Node['patternProperties'].get_Keys())) { if ([regex]::IsMatch($Name, $pattern)) { return $Node['patternProperties'][$pattern] } }
+        foreach ($pattern in [string[]]@($Node['patternProperties'].get_Keys())) { if ([regex]::IsMatch($Name, $pattern)) { $schemas.Add($Node['patternProperties'][$pattern]) } }
     }
-    return Get-SubSchema $Node 'additionalProperties'
+    if ($schemas.Count -eq 0) { $schemas.Add((Get-SubSchema $Node 'additionalProperties')) }
+    return , $schemas.ToArray()
 }
 
 function Get-SchemaValue {
@@ -165,15 +169,18 @@ function Get-SchemaType {
 }
 
 function Compare-SchemaBranch {
-    # The findings of Baseline against the candidate branch that fits it best; none when a branch accepts all of it.
+    # The findings of the pair that fits best; none when one pair has none. Branches with the same condition belong
+    # together, however much their requirements differ; otherwise the pair with the fewest findings fits best.
     param([Parameter(Mandatory)][object[]]$Pairs)
     $best = $null
     foreach ($pair in $Pairs) {
         $findings = @(Compare-SchemaNode -Baseline $pair.Baseline -Candidate $pair.Candidate -Path $pair.Path)
         if ($findings.Count -eq 0) { return }
-        if ($null -eq $best -or $findings.Count -lt $best.Count) { $best = $findings }
+        $conditions = @(foreach ($side in $pair.Baseline, $pair.Candidate) { if ($side -isnot [bool] -and $side.Contains('if')) { ConvertTo-CanonicalJson $side['if'] } })
+        $same = $conditions.Count -eq 2 -and $conditions[0] -ceq $conditions[1]
+        if ($null -eq $best -or ($same -and -not $best.Same) -or ($same -eq $best.Same -and $findings.Count -lt $best.Findings.Count)) { $best = @{ Same = $same; Findings = $findings } }
     }
-    return $best
+    return $best.Findings
 }
 
 function Compare-SchemaNode {
@@ -196,7 +203,7 @@ function Compare-SchemaNode {
     if ($null -ne $newValues) {
         $oldValues = Get-SchemaValue $Baseline
         if ($null -eq $oldValues) {
-            & $report "${Path}:enum" 'only listed values are accepted now'
+            & $report "${Path}:enum" "only these values are accepted now: $(@($newValues | ForEach-Object { Format-ContractValue $_ }) -join ', ')"
         } else {
             $known = @($newValues | ForEach-Object { ConvertTo-CanonicalJson $_ })
             foreach ($value in $oldValues) {
@@ -207,7 +214,7 @@ function Compare-SchemaNode {
     if ($Candidate.Contains('type')) {
         $accepted = Get-SchemaType $Candidate
         $lost = @(Get-SchemaType $Baseline | Where-Object { $_ -cnotin $accepted -and -not ($_ -ceq 'integer' -and 'number' -cin $accepted) })
-        if ($lost.Count -gt 0) { & $report "${Path}:type" "no longer accepts the type $($lost -join ', ')" }
+        if ($lost.Count -gt 0) { & $report "${Path}:type" "no longer accepts the type $($lost -join ', '), only $($accepted -join ', ')" }
     }
 
     # Bounds
@@ -225,19 +232,19 @@ function Compare-SchemaNode {
     # Objects
     $oldProperties = Get-SubSchema $Baseline 'properties'
     $newProperties = Get-SubSchema $Candidate 'properties'
-    foreach ($name in [string[]]@($oldProperties.get_Keys())) {
-        $new = if ($newProperties.Contains($name)) { $newProperties[$name] } else { Get-PropertySchema $Candidate $name }
-        Compare-SchemaNode -Baseline $oldProperties[$name] -Candidate $new -Path (& $join $name)
-    }
-    foreach ($name in [string[]]@($newProperties.get_Keys())) {
-        if (-not $oldProperties.Contains($name)) { Compare-SchemaNode -Baseline (Get-PropertySchema $Baseline $name) -Candidate $newProperties[$name] -Path (& $join $name) }
+    foreach ($name in [string[]]@(@($oldProperties.get_Keys()) + @($newProperties.get_Keys()) | Select-Object -Unique)) {
+        $oldSchemas = Get-PropertySchema $Baseline $name
+        foreach ($new in (Get-PropertySchema $Candidate $name)) {
+            Compare-SchemaBranch -Pairs @(foreach ($old in $oldSchemas) { @{ Baseline = $old; Candidate = $new; Path = (& $join $name) } })
+        }
     }
     $oldPatterns = Get-SubSchema $Baseline 'patternProperties'
     $newPatterns = Get-SubSchema $Candidate 'patternProperties'
-    foreach ($pattern in @(@($oldPatterns.get_Keys()) + @($newPatterns.get_Keys()) | Select-Object -Unique)) {
-        $old = if ($oldPatterns.Contains($pattern)) { $oldPatterns[$pattern] } else { Get-SubSchema $Baseline 'additionalProperties' }
+    foreach ($pattern in [string[]]@(@($oldPatterns.get_Keys()) + @($newPatterns.get_Keys()) | Select-Object -Unique)) {
+        # A new pattern may overlap any old one, which cannot be told from the expressions, so it is held against all.
+        $sources = @(if ($oldPatterns.Contains($pattern)) { $oldPatterns[$pattern] } else { Get-SubSchema $Baseline 'additionalProperties'; foreach ($key in [string[]]@($oldPatterns.get_Keys())) { $oldPatterns[$key] } })
         $new = if ($newPatterns.Contains($pattern)) { $newPatterns[$pattern] } else { Get-SubSchema $Candidate 'additionalProperties' }
-        Compare-SchemaNode -Baseline $old -Candidate $new -Path (& $join "/$pattern/")
+        foreach ($old in $sources) { Compare-SchemaNode -Baseline $old -Candidate $new -Path (& $join "/$pattern/") }
     }
     $oldOther = Get-SubSchema $Baseline 'additionalProperties'
     $newOther = Get-SubSchema $Candidate 'additionalProperties'
@@ -279,15 +286,15 @@ function Compare-SchemaNode {
         if ($Baseline.Contains('if') -and (ConvertTo-CanonicalJson $Baseline['if']) -ceq (ConvertTo-CanonicalJson $Candidate['if'])) {
             foreach ($keyword in 'then', 'else') { Compare-SchemaNode -Baseline (Get-SubSchema $Baseline $keyword) -Candidate (Get-SubSchema $Candidate $keyword) -Path (& $join $keyword) }
         } else {
-            & $report "${Path}:if" 'a conditional requirement was added or its condition changed'
+            & $report "${Path}:if" "a conditional requirement was added or its condition changed: if $(ConvertTo-CanonicalJson $Candidate['if'])"
         }
     }
 
     # Everything else: only an equal or a removed keyword is known to be safe.
     foreach ($keyword in [string[]]@($Candidate.get_Keys())) {
         if ($keyword -cin $script:ComparedKeywords) { continue }
-        if (-not $Baseline.Contains($keyword)) { & $report "${Path}:$keyword" "$keyword was added" }
-        elseif ((ConvertTo-CanonicalJson $Baseline[$keyword]) -cne (ConvertTo-CanonicalJson $Candidate[$keyword])) { & $report "${Path}:$keyword" "$keyword changed, which cannot be shown to be a loosening" }
+        if (-not $Baseline.Contains($keyword)) { & $report "${Path}:$keyword" "$keyword $(ConvertTo-CanonicalJson $Candidate[$keyword]) was added" }
+        elseif ((ConvertTo-CanonicalJson $Baseline[$keyword]) -cne (ConvertTo-CanonicalJson $Candidate[$keyword])) { & $report "${Path}:$keyword" "$keyword changed from $(ConvertTo-CanonicalJson $Baseline[$keyword]) to $(ConvertTo-CanonicalJson $Candidate[$keyword]), which cannot be shown to be a loosening" }
     }
     if ($Baseline.Contains('minContains') -and -not $Candidate.Contains('minContains') -and $Candidate.Contains('contains')) { & $report "${Path}:minContains" 'minContains was removed, so it is 1 again' }
 }
@@ -348,16 +355,37 @@ function Get-CommandArgument {
     return $arguments
 }
 
+function Test-VariableName {
+    param([AllowNull()]$Node, [Parameter(Mandatory)][string]$Name)
+    return $Node -is [System.Management.Automation.Language.VariableExpressionAst] -and $Node.VariablePath.UserPath -ieq $Name
+}
+
+function Get-VariableAssignment {
+    # Every statement of a function that gives a variable a value: assignments, typed or several at once, and foreach.
+    param([Parameter(Mandatory)]$Function, [Parameter(Mandatory)][string]$Name)
+    $wanted = $Name
+    return @($Function.Body.FindAll({
+                param($node)
+                if ($node -is [System.Management.Automation.Language.ForEachStatementAst]) { return Test-VariableName $node.Variable $wanted }
+                if ($node -isnot [System.Management.Automation.Language.AssignmentStatementAst]) { return $false }
+                return @($node.Left.FindAll({ param($left) Test-VariableName $left $wanted }, $true)).Count -gt 0
+            }, $true))
+}
+
 function Get-FindingSeverity {
     # { Kind, Text } of a -Severity argument: error, warning, deprecation (a warning until the date of a registry
-    # entry) or conditional, with the expression. A variable is read from its last assignment before the call.
+    # entry) or conditional, with the expression. A variable takes the value of its one assignment in the function; with
+    # several different ones it is conditional, wherever they stand.
     param([Parameter(Mandatory)]$Argument, [Parameter(Mandatory)]$Function)
     $expression = $Argument
     if ($Argument -is [System.Management.Automation.Language.VariableExpressionAst]) {
         $name = $Argument.VariablePath.UserPath
-        $assignment = $Function.FindAll({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -ieq "`$$name" -and $node.Extent.EndOffset -le $Argument.Extent.StartOffset }, $true) | Select-Object -Last 1
-        if ($null -eq $assignment) { throw "Line $($Argument.Extent.StartLineNumber): the severity `$$name has no assignment in $($Function.Name)" }
-        $expression = $assignment.Right
+        $assignments = @(Get-VariableAssignment -Function $Function -Name $name)
+        if ($assignments.Count -eq 0) { throw "Line $($Argument.Extent.StartLineNumber): the severity `$$name has no assignment in $($Function.Name)" }
+        $texts = @($assignments | ForEach-Object { ($_.Extent.Text -replace '\s+', ' ').Trim() } | Select-Object -Unique)
+        $plain = $assignments[0] -is [System.Management.Automation.Language.AssignmentStatementAst] -and $assignments[0].Operator -eq [System.Management.Automation.Language.TokenKind]::Equals
+        if ($texts.Count -gt 1 -or -not $plain) { return [pscustomobject]@{ Kind = 'conditional'; Text = $texts -join '; ' } }
+        $expression = $assignments[0].Right
     }
     $text = ($expression.Extent.Text -replace '\s+', ' ').Trim()
     $kind = switch -Regex ($text) {
@@ -383,32 +411,42 @@ function Get-ContractCheck {
     $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseInput($Source, [ref]$null, [ref]$errors)
     if ($errors.Count -gt 0) { throw "The Validate module does not parse: $($errors[0].Message)" }
-    $functions = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
     $checks = [System.Collections.Generic.List[object]]::new()
     $wrappers = @{}
     $clean = { param($Text) ($Text -replace '\s+', ' ').Trim() -replace '^(["''])(.*)\1$', '$2' }
-    $calls = @(foreach ($function in $functions) {
-            foreach ($command in $function.Body.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) { [pscustomobject]@{ Function = $function; Command = $command; Name = $command.GetCommandName() } }
+    $calls = @(foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            $function = $command.Parent
+            while ($null -ne $function -and $function -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $function = $function.Parent }
+            [pscustomobject]@{ Function = $function; Command = $command; Name = $command.GetCommandName() }
         })
     foreach ($call in $calls) {
-        if ($call.Name -cne 'Add-Finding') { continue }
+        if ($call.Name -ine 'Add-Finding') { continue }
+        if ($null -eq $call.Function) { throw "Line $($call.Command.Extent.StartLineNumber): Add-Finding outside a function" }
         $arguments = Get-CommandArgument $call.Command
         foreach ($name in 'Rule', 'Severity', 'Message') { if ($null -eq $arguments[$name]) { throw "Line $($call.Command.Extent.StartLineNumber): Add-Finding without a readable -$name" } }
         $severity = Get-FindingSeverity -Argument $arguments['Severity'] -Function $call.Function
         if ($arguments['Rule'] -is [System.Management.Automation.Language.VariableExpressionAst]) {
+            $variable = $arguments['Rule'].VariablePath.UserPath
+            $parameters = @($call.Function.Parameters) + @(if ($null -ne $call.Function.Body.ParamBlock) { $call.Function.Body.ParamBlock.Parameters })
+            if ($variable -ine 'Rule' -or @($parameters | Where-Object { $null -ne $_ -and (Test-VariableName $_.Name 'Rule') }).Count -eq 0 -or @(Get-VariableAssignment -Function $call.Function -Name 'Rule').Count -gt 0) {
+                throw "Line $($call.Command.Extent.StartLineNumber): -Rule `$$variable is not the unchanged -Rule parameter of $($call.Function.Name), so its checks cannot be compared"
+            }
             if ($wrappers.ContainsKey($call.Function.Name)) { throw "$($call.Function.Name) has more than one Add-Finding with a variable -Rule" }
             $wrappers[$call.Function.Name] = $severity
         } else {
             $checks.Add([pscustomobject]@{ Rule = & $clean $arguments['Rule'].Extent.Text; Message = & $clean $arguments['Message'].Extent.Text; Severity = $severity.Kind; Text = $severity.Text })
         }
     }
+    $called = @{}
     foreach ($call in $calls) {
         if ([string]::IsNullOrEmpty($call.Name) -or -not $wrappers.ContainsKey($call.Name)) { continue }
         $arguments = Get-CommandArgument $call.Command
         if ($arguments['Rule'] -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { throw "Line $($call.Command.Extent.StartLineNumber): $($call.Name) without a literal -Rule" }
+        $called[$call.Name] = $true
         $message = @(foreach ($name in @($arguments.get_Keys() | Sort-Object)) { if ($name -cnotin 'Rule', 'Context', 'Blocking') { "-$name $($arguments[$name].Extent.Text)" } }) -join ' '
         $checks.Add([pscustomobject]@{ Rule = $arguments['Rule'].Value; Message = "$($call.Name) $message"; Severity = $wrappers[$call.Name].Kind; Text = $wrappers[$call.Name].Text })
     }
+    foreach ($name in $wrappers.get_Keys()) { if (-not $called.ContainsKey($name)) { throw "$name passes its -Rule on to Add-Finding, but nothing calls it" } }
     if ($checks.Count -eq 0) { throw 'The Validate module has no Add-Finding call' }
     return $checks.ToArray()
 }
@@ -506,7 +544,9 @@ function Get-ContractAction {
             $name = $Matches[2]
             $blocks[$block][$name] = $false
         } elseif ($null -ne $name -and $line -match '^    ([A-Za-z]+):\s*(.*)$') {
-            if ($Matches[1] -ceq 'required') { $blocks[$block][$name] = $Matches[2] -match '^[''"]?true\b' }
+            if ($Matches[1] -cne 'required') { continue }
+            if ($Matches[2] -notmatch '^([''"]?)(true|false)\1\s*(#.*)?$') { throw "Line ${number}: '$line' is not a layout the comparison reads" }
+            $blocks[$block][$name] = $Matches[2] -ieq 'true'
         } elseif ($null -eq $name -or $line -notmatch '^     ') {
             throw "Line ${number}: '$line' is not a layout the comparison reads"
         }
@@ -641,17 +681,19 @@ function Get-ContractDeprecation {
 function Read-ContractAllowance {
     <#
     .SYNOPSIS
-    The entries of allowed.json: { Key, Reason, Decision, Date }. An incomplete entry throws.
+    The entries of allowed.json: { Key, Change, Reason, Decision, Date }. An incomplete entry throws.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
-    $json = [System.IO.File]::ReadAllText($Path) | ConvertFrom-Json -AsHashtable -DateKind String -ErrorAction Stop
+    $json = [System.IO.File]::ReadAllText($Path) | ConvertFrom-Json -AsHashtable -ErrorAction Stop
     foreach ($entry in $json['allowed']) {
-        foreach ($name in 'surface', 'item', 'reason', 'decision', 'date') {
+        # ConvertFrom-Json makes a [datetime] of a date, and pwsh 7.4 has no -DateKind to stop it.
+        if ($entry['date'] -is [datetime]) { $entry['date'] = $entry['date'].ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
+        foreach ($name in 'surface', 'item', 'change', 'reason', 'decision', 'date') {
             if ([string]::IsNullOrWhiteSpace([string]$entry[$name])) { throw "$(Split-Path -Leaf $Path): an entry has no $name" }
         }
         if ($entry['date'] -notmatch '^\d{4}-\d{2}-\d{2}$') { throw "$(Split-Path -Leaf $Path): '$($entry['date'])' is not a yyyy-MM-dd date" }
-        [pscustomobject]@{ Key = "$($entry['surface']):$($entry['item'])"; Reason = $entry['reason']; Decision = $entry['decision']; Date = $entry['date'] }
+        [pscustomobject]@{ Key = "$($entry['surface']):$($entry['item'])"; Change = [string]$entry['change']; Reason = $entry['reason']; Decision = $entry['decision']; Date = $entry['date'] }
     }
 }
 
@@ -661,7 +703,8 @@ function Resolve-ContractFinding {
     The findings with Status ('breaking' or 'allowed') and AllowedBy.
     .DESCRIPTION
     A finding is allowed when its key <surface>:<item> is in Covers of an expired entry of -Deprecations (the registry
-    of the baseline: published in an earlier release, date passed) or is the key of an entry of -Allowances.
+    of the baseline: published in an earlier release, date passed) or an entry of -Allowances has both that key and the
+    Change, so a later and different change of the same item is not allowed by it.
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @(), [AllowEmptyCollection()][object[]]$Deprecations = @(), [AllowEmptyCollection()][object[]]$Allowances = @())
@@ -669,7 +712,7 @@ function Resolve-ContractFinding {
         $key = "$($finding.Surface):$($finding.Item)"
         $covering = @($Deprecations | Where-Object { $_.Covers -ccontains $key })
         $expired = @($covering | Where-Object Expired)
-        $allowance = @($Allowances | Where-Object Key -CEQ $key)
+        $allowance = @($Allowances | Where-Object { $_.Key -ceq $key -and $_.Change -ceq $finding.Change })
         $status = 'breaking'
         $by = ''
         if ($expired.Count -gt 0) {

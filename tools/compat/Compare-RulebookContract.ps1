@@ -50,7 +50,7 @@ $findings = @(
 $allowances = @(Read-ContractAllowance -Path $AllowedPath)
 $results = @(Resolve-ContractFinding -Findings $findings -Deprecations @(Get-ContractDeprecation -Root $old -AsOf $AsOf) -Allowances $allowances)
 $breaking = @($results | Where-Object Status -CEQ 'breaking')
-$unused = @($allowances | Where-Object { $_.Key -cnotin @($findings | ForEach-Object { "$($_.Surface):$($_.Item)" }) })
+$unused = @($allowances | Where-Object { "$($_.Key): $($_.Change)" -cnotin @($findings | ForEach-Object { "$($_.Surface):$($_.Item): $($_.Change)" }) })
 
 $headline = "$($breaking.Count) breaking and $($results.Count - $breaking.Count) allowed change(s) since $BaselineName"
 Write-Host $headline
@@ -73,6 +73,12 @@ if (-not [string]::IsNullOrEmpty($SummaryPath)) {
         $lines.Add('| Status | Surface | Item | Change | Allowed by |')
         $lines.Add('|---|---|---|---|---|')
         foreach ($result in $results) { $lines.Add('| ' + (@($result.Status, $result.Surface, $result.Item, $result.Change, $result.AllowedBy | ForEach-Object { Format-TableCell $_ }) -join ' | ') + ' |') }
+        $lines.Add('')
+    }
+    if ($unused.Count -gt 0) {
+        $lines.Add("No longer needed in $(Split-Path -Leaf $AllowedPath), because the last release has the change or it is gone:")
+        $lines.Add('')
+        foreach ($entry in $unused) { $lines.Add("- $($entry.Key)") }
         $lines.Add('')
     }
     Write-Text -Path $SummaryPath -Text (($lines -join "`n") + "`n")

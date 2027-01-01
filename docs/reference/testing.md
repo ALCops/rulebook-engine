@@ -81,12 +81,12 @@ The `compat` job ([#106](https://github.com/ALCops/rulebook-engine/issues/106)) 
 
 | Surface | Compared | Not seen |
 |---|---|---|
-| Schemas and settings keys | Every file in `schemas/`, with each `$ref` resolved: removed properties and values, new requirements, narrower types and bounds, a changed `default`. | Overlapping `oneOf` branches. |
+| Schemas and settings keys | Every file in `schemas/`, with each `$ref` resolved: removed properties and values, new requirements, narrower types and bounds, a changed `default`. | Overlapping `oneOf` branches; whether the default of a new settings key keeps today's behaviour. |
 | Validate checks | The `Add-Finding` calls in the source of `Rulebook.Validate`, per check and message: a severity that rises, a new check that does not start as a warning. An error that exists only once a registry entry has expired counts as a warning. | An error that fires in more cases under the same message; checks outside that module. |
 | Actions | The inputs, `required` and the outputs of `actions/*/action.yaml`. | A changed input default. |
 | File classes | `Get-RulebookFileClass` of both versions for every file either template ships, with `updateMode` at `skip` and at `overwrite`. | A path no template ships. |
 
-A change that cannot be shown to be safe is reported too: a different `pattern`, even a looser one, an unknown schema keyword, and an error message that is reworded beyond half of its words. Something the script cannot read (a recursive `$ref`, a splatted `Add-Finding`, another layout of `action.yaml`) ends it with an error.
+A change that cannot be shown to be safe is reported too: a different `pattern`, even a looser one, an unknown schema keyword, a new `patternProperties` entry that may overlap an old one, and an error message that is reworded beyond half of its words. Something the script cannot read (a recursive `$ref`, a splatted `Add-Finding` or one whose `-Rule` is computed, another layout of `action.yaml`) ends it with an error.
 
 Run it locally against a worktree of the tag:
 
