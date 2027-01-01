@@ -22,9 +22,9 @@ AfterAll {
 }
 
 Describe 'Rulebook.Action manifest' {
-    It 'exports exactly the ten helpers' {
+    It 'exports exactly the eleven helpers' {
         $module = Get-Module Rulebook.Action
-        @($module.ExportedFunctions.Keys | Sort-Object) | Should-BeCollection @('Add-Annotation', 'Add-Failure', 'ConvertTo-SingleLine', 'Format-AnnotationText', 'Format-TableCell', 'Limit-SummaryText', 'New-ActionContext', 'Resolve-ActionPath', 'Write-ActionOutput', 'Write-Text')
+        @($module.ExportedFunctions.Keys | Sort-Object) | Should-BeCollection @('Add-Annotation', 'Add-Failure', 'ConvertTo-SingleLine', 'Format-AnnotationText', 'Format-TableCell', 'Get-EffectiveDiffBlock', 'Limit-SummaryText', 'New-ActionContext', 'Resolve-ActionPath', 'Write-ActionOutput', 'Write-Text')
     }
 
     It 'imports no other engine module' {
@@ -192,6 +192,31 @@ Describe 'Write-ActionOutput' {
         $path = Get-TestFile
         Write-ActionOutput -Path $path -Outputs ([ordered]@{})
         Test-Path -LiteralPath $path | Should-BeFalse
+    }
+}
+
+Describe 'Get-EffectiveDiffBlock' {
+    It 'writes one block per endpoint in diff order with the listing notes' {
+        $diff = @(
+            [pscustomobject]@{ Endpoint = 'strict.ci'; File = 'rulesets/strict.ci.ruleset.json'; Id = 'LC0015'; Change = 'listing'; ListedAfter = $true; Before = 'Info'; After = 'Info'; BeforeSource = 'default'; AfterSource = 'stage:ci'; AfterDetail = $null }
+            [pscustomobject]@{ Endpoint = 'essential.default'; File = 'rulesets/essential.ruleset.json'; Id = 'AA0001'; Change = 'listing'; ListedAfter = $false; Before = 'Warning'; After = 'Warning'; BeforeSource = 'level:essential'; AfterSource = 'default'; AfterDetail = $null }
+            [pscustomobject]@{ Endpoint = 'strict.ci'; File = 'rulesets/strict.ci.ruleset.json'; Id = 'LC0029'; Change = 'action'; ListedAfter = $true; Before = $null; After = 'None'; BeforeSource = $null; AfterSource = 'override'; AfterDetail = 'Backlog | DEV-1' }
+        )
+        $blocks = Get-EffectiveDiffBlock -Diff $diff -Heading '####'
+        # StringBuilder.AppendLine writes the platform line ending; compare on LF.
+        $blocks = [string[]]@($blocks | ForEach-Object { $_.Replace("`r`n", "`n") })
+        $blocks.Count | Should-Be 2
+        $blocks[0] | Should-MatchString '(?m)^#### `strict\.ci` \(`rulesets/strict\.ci\.ruleset\.json`\)$'
+        $blocks[0] | Should-MatchString '(?m)^\| LC0015 \| Info \| Info \| stage:ci \(the analyzer default moved; now listed\) \|$'
+        $blocks[0] | Should-MatchString '(?m)^\| LC0029 \| \(absent\) \| None \| override, "Backlog \\\| DEV-1" \|$'
+        $blocks[1] | Should-MatchString '(?m)^\| AA0001 \| Warning \| Warning \| default \(now the analyzer default; no longer listed\) \|$'
+    }
+
+    It 'keeps one block an array and gives none for no rows' {
+        $one = Get-EffectiveDiffBlock -Diff @([pscustomobject]@{ Endpoint = 'strict.ci'; File = 'rulesets/strict.ci.ruleset.json'; Id = 'LC0015'; Change = 'action'; ListedAfter = $true; Before = 'Info'; After = 'None'; BeforeSource = 'default'; AfterSource = 'override'; AfterDetail = $null })
+        Should-HaveType -Actual $one -Expected ([string[]])
+        $one.Count | Should-Be 1
+        (Get-EffectiveDiffBlock -Diff @()).Count | Should-Be 0
     }
 }
 

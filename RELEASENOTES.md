@@ -14,6 +14,7 @@
 - Engine: CI compiles a fixture AL project with the real AL compiler against every endpoint the Publish action stages, one compile per level and stage, and fails on a ruleset the compiler rejects, on AL1003 and when AA0137 does not come out at its Rulebook action ([#92](https://github.com/ALCops/rulebook-engine/issues/92))
 - Template smoke test: a script creates a repository from the template, runs its four workflows and records the outcomes; `tools/smoke/Invoke-TemplateSmoke.ps1` is run by hand under a personal account ([#93](https://github.com/ALCops/rulebook-engine/issues/93))
 - Engine: the change, scan and update modules run git only through `Invoke-Git` ([#95](https://github.com/ALCops/rulebook-engine/issues/95))
+- Engine: the Validate job summary renders its effective diff with `Get-EffectiveDiffBlock`, the renderer of the update, scan and change actions ([#97](https://github.com/ALCops/rulebook-engine/issues/97))
 
 ## v1.0.0-beta.10
 

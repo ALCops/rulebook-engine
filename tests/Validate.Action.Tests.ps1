@@ -350,6 +350,54 @@ Describe 'Validate.ps1' {
         $run.Summary | Should-MatchString '(?m)^\| LC0029 \| None \| Warning \| level:recommended \|$'
     }
 
+    It 'writes the effective diff byte for byte: blocks in diff order, every cell form and both listing notes (#97)' -Skip:$gitMissing {
+        $root = New-FixtureRepo -Name 'valid-minimal' -Destination (Join-Path $TestDrive 'diff-bytes')
+        $null = New-FixtureGitRepo -Root $root -Message 'only'
+        Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Generate.psd1') -Force
+        # A mock in this scope outlives the -Force import of the entry script (an alias wins over the function).
+        Mock Compare-RulebookEndpoints {
+            $strict = @{ Endpoint = 'strict.ci'; File = 'rulesets/strict.ci.ruleset.json' }
+            $essential = @{ Endpoint = 'essential.default'; File = 'rulesets/essential.ruleset.json' }
+            [pscustomobject]($strict + @{ Id = 'LC0015'; Change = 'listing'; ListedAfter = $true; Before = 'Info'; After = 'Info'; BeforeSource = 'default'; AfterSource = 'stage:ci'; AfterDetail = $null })
+            [pscustomobject]($essential + @{ Id = 'AA0001'; Change = 'listing'; ListedAfter = $false; Before = 'Warning'; After = 'Warning'; BeforeSource = 'level:essential'; AfterSource = 'default'; AfterDetail = $null })
+            [pscustomobject]($strict + @{ Id = 'LC0029'; Change = 'action'; ListedAfter = $true; Before = $null; After = 'None'; BeforeSource = $null; AfterSource = 'override'; AfterDetail = 'Backlog | DEV-1' })
+            [pscustomobject]($strict + @{ Id = 'LC0030'; Change = 'action'; ListedAfter = $false; Before = 'Warning'; After = $null; BeforeSource = 'level:strict'; AfterSource = $null; AfterDetail = $null })
+            [pscustomobject]($strict + @{ Id = 'LC0031'; Change = 'action'; ListedAfter = $false; Before = 'Error'; After = $null; BeforeSource = 'level:strict'; AfterSource = 'default'; AfterDetail = $null })
+            [pscustomobject]($strict + @{ Id = 'LC0032'; Change = 'action'; ListedAfter = $true; Before = $null; After = 'Error'; BeforeSource = 'default'; AfterSource = 'level:strict'; AfterDetail = $null })
+        }
+        $summaryPath = Join-Path $TestDrive 'diff-bytes.md'
+        $run = Invoke-Entry @{ RepositoryRoot = $root; WorkspaceRoot = $root; DiffRef = 'HEAD'; SummaryPath = $summaryPath }
+        $expected = @(
+            '## Rulebook validation'
+            ''
+            '**0 error(s), 0 warning(s)** in `.`.'
+            ''
+            'No findings.'
+            ''
+            '## Effective diff against HEAD'
+            ''
+            '### `strict.ci` (`rulesets/strict.ci.ruleset.json`)'
+            ''
+            '| Id | Before | After | Decided by |'
+            '|---|---|---|---|'
+            '| LC0015 | Info | Info | stage:ci (the analyzer default moved; now listed) |'
+            '| LC0029 | (absent) | None | override, "Backlog \| DEV-1" |'
+            '| LC0030 | Warning | (absent) |  |'
+            '| LC0031 | Error | (unknown default) | default |'
+            '| LC0032 | (unknown default) | Error | level:strict |'
+            ''
+            '### `essential.default` (`rulesets/essential.ruleset.json`)'
+            ''
+            '| Id | Before | After | Decided by |'
+            '|---|---|---|---|'
+            '| AA0001 | Warning | Warning | default (now the analyzer default; no longer listed) |'
+            ''
+            ''
+        ) -join "`n"
+        $run.Result.Summary | Should-BeString $expected -CaseSensitive
+        [System.Convert]::ToHexString([System.IO.File]::ReadAllBytes($summaryPath)) | Should-Be ([System.Convert]::ToHexString([System.Text.UTF8Encoding]::new($false).GetBytes($expected)))
+    }
+
     Context 'diff reference from the event' -Skip:$gitMissing {
         BeforeAll {
             $script:eventRoot = New-FixtureRepo -Name 'valid-minimal' -Destination (Join-Path $TestDrive 'event')

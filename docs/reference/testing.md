@@ -89,7 +89,7 @@ Real packages and real deploys run only in CI jobs and live runs: `scan-action` 
 
 ## 6. Accepted untested paths
 
-Every line the coverage report lists as missed, with the reason no test reaches it. The list is the coverage pass of WP12: the paths worth a test got one (the exported functions no suite named, the in-process `Get-AnalyzerDescriptor` call, the publish results and token failures of the action scripts, the reader errors and the files that are not JSON), one function nobody called was removed (`ConvertFrom-JsonFile` of `Rulebook.Generate`), and what is left is defensive (a fault after an earlier check passed), platform or runner-dependent, interactive, or a live-run path. Spin-offs for the gaps worth closing later: sharing the effective-diff renderer of `Validate.ps1` with `Get-EffectiveDiffBlock`, and a stub scenario for the scan body sections.
+Every line the coverage report lists as missed, with the reason no test reaches it. The list is the coverage pass of WP12: the paths worth a test got one (the exported functions no suite named, the in-process `Get-AnalyzerDescriptor` call, the publish results and token failures of the action scripts, the reader errors and the files that are not JSON), one function nobody called was removed (`ConvertFrom-JsonFile` of `Rulebook.Generate`), and what is left is defensive (a fault after an earlier check passed), platform or runner-dependent, interactive, or a live-run path. Spin-off for the gap worth closing later: a stub scenario for the scan body sections.
 
 The line numbers are those of the WP12 testing-docs pull request on its Linux CI run (176 of 5720 lines, 96.9 percent); a local Windows run also covers the five lines of the assembly-resolve handler, so it reports 171. When this table and the job summary of a later run disagree, the job summary is the current picture and this table is the reasoning.
 
@@ -114,7 +114,6 @@ The line numbers are those of the WP12 testing-docs pull request on its Linux CI
 | `actions/Validate/Validate.ps1` | 114, 136-142 | 8 | Event-derived refs and their fetches (`pull_request` base, `push` before-sha) need the GitHub checkout and its remote; the `validate-action` job runs the pull request path. |
 | `actions/Validate/Validate.ps1` | 133 | 1 | git missing from the path; every runner and the suites have git. |
 | `actions/Validate/Validate.ps1` | 151 | 1 | The effective diff throws after the ref resolved (an unreadable rulebook at that ref); defensive. |
-| `actions/Validate/Validate.ps1` | 193 | 1 | Listing note in the action's own copy of the effective-diff renderer; `Get-EffectiveDiffBlock` has the tested copy (spin-off: share it). |
 | `modules/Rulebook.Catalog.psm1` | 128 | 1 | Invalid JSON in a file the schema or Validate check reports first; the reader's own message is defensive. |
 | `modules/Rulebook.Catalog.psm1` | 226 | 1 | Writer branch for an empty array; no shipped or fixture file has one. |
 | `modules/Rulebook.Common.psm1` | 104 | 0 | (#114 numbering; the line runs, its branch does not.) The `Add-Type` of `JsonSchema.Net.dll`: every pwsh the suites run on has the type loaded already. |

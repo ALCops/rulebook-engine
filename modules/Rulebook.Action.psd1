@@ -14,6 +14,7 @@
         'ConvertTo-SingleLine'
         'Format-AnnotationText'
         'Format-TableCell'
+        'Get-EffectiveDiffBlock'
         'Limit-SummaryText'
         'New-ActionContext'
         'Resolve-ActionPath'

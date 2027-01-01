@@ -169,7 +169,7 @@ There is no title guard: the branch, not the title, identifies the pull request.
 7. `## Released from quarantine`: `| Stage | Id | Mentioned by |`.
 8. `## Catalog notes`: unadvertised ids (new and known), deprecated ids, vanished ids, the number of seeded ids that got package fields, the refreshed titles and docs links, descriptor conflicts, unknown prefixes, static descriptor members that could not be read, skipped index entries and versions, ids no package carries.
 9. `## Changes`: `| File | Change |`.
-10. `## Effective diff`: one table per endpoint (`Get-EffectiveDiffBlock` of `Rulebook.Update`).
+10. `## Effective diff`: one table per endpoint (`Get-EffectiveDiffBlock` of `Rulebook.Action`).
 11. `## Validation warnings`.
 
 Above 60000 characters (GitHub allows 65536) the effective diff tables go first, from the end, then the New diagnostics rows beyond 200, each with an italic line; only then is the body cut at a line boundary. The job summary `## Diagnostic scan` has the same sections without a limit, the newest NuGet versions, the result line and the validation errors, capped at 900 KiB.
