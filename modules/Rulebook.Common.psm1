@@ -203,7 +203,7 @@ function ConvertFrom-JsonElement {
     .DESCRIPTION
     Strings stay strings: ConvertFrom-Json would turn an ISO date in a justification into a [DateTime] (pwsh 7.4 has
     no -DateKind), and writing it back would change its text. A key repeated in one object keeps its last value. Used
-    by ConvertFrom-RulebookJsonText and by the Rulebook.Edit readers of overrides.json and the change set of an issue.
+    by ConvertFrom-RulebookJsonText and by the Rulebook.Edit reader of the change set of an issue.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Text.Json.JsonElement]$Element)
@@ -239,9 +239,10 @@ function ConvertFrom-RulebookJsonText {
     The text of a rulebook JSON file as PowerShell values (ConvertFrom-JsonElement); throws
     "Invalid JSON in <Path>: <reason>".
     .DESCRIPTION
-    The one reader of Rulebook.Generate and Rulebook.Quarantine (#121), so both agree on a file: keys match by exact
-    case, the last of a repeated key counts, and a string that looks like a date stays the text it was. Comments and
-    trailing commas are accepted; everything else is strict JSON (Validate refuses those two as well).
+    The one reader of Rulebook.Generate, Rulebook.Quarantine and the overrides.json of Rulebook.Edit (#121, #122), so
+    all agree on a file: keys match by exact case, the last of a repeated key counts, and a string that looks like a
+    date stays the text it was. Comments and trailing commas are accepted; everything else is strict JSON (Validate
+    refuses those two as well).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][string]$Path)

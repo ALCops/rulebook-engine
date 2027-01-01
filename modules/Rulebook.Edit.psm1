@@ -110,6 +110,15 @@ function Assert-Selector {
     if ($list.Count -gt 1 -and $list -contains '*') { throw (New-ValidationException "$Name mixes '*' with other values; use [`"*`"] alone or a list of slugs") }
 }
 
+function Get-ReleaseFile {
+    # The file a finding on a release names: the quarantine file of the first stage of -Stages the settings know ('*' is
+    # every stage), '' when there is none. One file, as an annotation points at one path.
+    param([AllowNull()][AllowEmptyCollection()][string[]]$Stages, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Slugs)
+    $known = @((Get-ExpandedSelector $Stages $Slugs) | Where-Object { $_ -cin $Slugs })
+    if ($known.Count -eq 0) { return '' }
+    return "quarantine.$($known[0]).json"
+}
+
 function Get-RowNote {
     param([Parameter(Mandatory)]$Row, [string]$EntryChange, [bool]$JustificationOnly)
     if (-not $Row.Changed) {
@@ -135,6 +144,10 @@ function Get-ItemSentence {
     }
     $where = 'levels {0}, stages {1}' -f (Format-Selector $Item.Levels), (Format-Selector $Item.Stages)
     $previous = $Item.Entry.Previous
+    if ($Item.Entry.Change -ceq 'reverted') {
+        $why = if ($Item.Op -ceq 'set') { 'a later change of this set removes the entry again; no entry is written' } else { 'the entry was added by an earlier change of this set; nothing is written' }
+        return "Leaves $($Item.Id) as it is for $where ($why)."
+    }
     if ($Item.Op -ceq 'set' -and $Item.NoOp) {
         if ($Item.Entry.Change -ceq 'added') {
             $other = @($Item.Rows | Where-Object { $_.After -cne $Item.Action })
@@ -277,7 +290,8 @@ function Read-OverridesFile {
     Reads overrides.json: { Schema, Rules (a list of { Id, Action, Levels, Stages, Justification }), Path, Exists }.
     .DESCRIPTION
     A missing file is { Exists $false } with the schema URL and no rules. Strings are read as they are (a justification
-    that looks like a date stays text). Throws when the file is not JSON or has no rules array.
+    that looks like a date stays text). Throws "Invalid JSON in <path>: <reason>", as Read-QuarantineFile does, when the
+    file is not JSON, and "overrides.json has no rules array" when it has none.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'The file is overrides.json')]
     [CmdletBinding()]
@@ -288,21 +302,9 @@ function Read-OverridesFile {
     $file = [pscustomobject]@{ PSTypeName = 'Rulebook.OverridesFile'; Schema = (Get-RulebookSchemaUrl -Name $script:OverridesSchemaName); Rules = $rules; Path = $full; Exists = $false }
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $file }
     $file.Exists = $true
-    try {
-        # Comments and trailing commas are accepted as ConvertFrom-RulebookJsonText accepts them (Rulebook.Generate reads
-        # the same file); the writer drops them.
-        $options = [System.Text.Json.JsonDocumentOptions]::new()
-        $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Skip
-        $options.AllowTrailingCommas = $true
-        $document = [System.Text.Json.JsonDocument]::Parse([System.IO.File]::ReadAllText($full, $script:Utf8NoBom), $options)
-    } catch {
-        throw "$($script:OverridesFile) is not valid JSON: $($_.Exception.InnerException.Message)"
-    }
-    try {
-        $json = ConvertFrom-JsonElement $document.RootElement
-    } finally {
-        $document.Dispose()
-    }
+    # The reader of Rulebook.Generate and Rulebook.Quarantine: comments and trailing commas are accepted, and the writer
+    # drops them.
+    $json = ConvertFrom-RulebookJsonText -Text ([System.IO.File]::ReadAllText($full, $script:Utf8NoBom)) -Path $full
     if ($json -isnot [System.Collections.IDictionary] -or -not $json.Contains('rules') -or $json['rules'] -isnot [array]) { throw "$($script:OverridesFile) has no rules array" }
     if ($json.Contains('$schema') -and $json['$schema'] -is [string]) { $file.Schema = $json['$schema'] }
     foreach ($rule in $json['rules']) {
@@ -576,7 +578,9 @@ function Test-RulebookChangeSet {
     catalog; a set has one of the five actions; levels and stages are ["*"] or slugs of the settings (the wording of
     C10); a release has stages only (levels, an action or a justification on it is a finding) and a remove has no
     action or justification; no two changes have the same op, id, level set and stage set, and no two releases of
-    one id name the same stage. An empty list means valid.
+    one id name the same stage. File is overrides.json; for a release it is the quarantine file of the first stage it
+    names (of the repeated stage for a stage released twice), empty when it names no stage of the settings. An empty
+    list means valid.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -608,14 +612,15 @@ function Test-RulebookChangeSet {
             $findings.Add((New-ChangeFinding -Id $id -Message "$label`: op '$op' is not supported; use set, remove or release"))
             continue
         }
+        $file = if ($op -ceq 'release') { Get-ReleaseFile -Stages ([string[]]@(& $value 'stages')) -Slugs $stageSlugs } else { $script:OverridesFile }
         if ($id -cnotmatch $script:IdPattern) {
-            $findings.Add((New-ChangeFinding -Id $id -Message "'$id' is not a diagnostic id: two or three capital letters, four digits and an optional i, for example LC0015"))
+            $findings.Add((New-ChangeFinding -Id $id -File $file -Message "'$id' is not a diagnostic id: two or three capital letters, four digits and an optional i, for example LC0015"))
         } elseif (-not $Inputs.Catalog.ContainsKey($id)) {
-            $findings.Add((New-ChangeFinding -Id $id -Message "$id is not in catalog/diagnostics.json"))
+            $findings.Add((New-ChangeFinding -Id $id -File $file -Message "$id is not in catalog/diagnostics.json"))
         }
         if ($op -ceq 'set') {
             $action = [string](& $value 'action')
-            if ($action -cnotin $script:Actions) { $findings.Add((New-ChangeFinding -Id $id -Message "action '$action': use Error, Warning, Info, Hidden or None")) }
+            if ($action -cnotin $script:Actions) { $findings.Add((New-ChangeFinding -Id $id -File $file -Message "action '$action': use Error, Warning, Info, Hidden or None")) }
         }
         $kinds = @(@{ Name = 'levels'; Single = 'level'; Slugs = $levelSlugs }, @{ Name = 'stages'; Single = 'stage'; Slugs = $stageSlugs })
         # The keys an op does not take, as the schema closes each shape: a release frees the id in whole stages (the
@@ -626,19 +631,19 @@ function Test-RulebookChangeSet {
             default { @{ Names = @(); Why = '' } }
         }
         foreach ($key in $forbidden.Names) {
-            if (& $has $key) { $findings.Add((New-ChangeFinding -Id $id -Message "$label`: op '$op' takes no $key; $($forbidden.Why)")) }
+            if (& $has $key) { $findings.Add((New-ChangeFinding -Id $id -File $file -Message "$label`: op '$op' takes no $key; $($forbidden.Why)")) }
         }
         if ($op -ceq 'release') { $kinds = @($kinds[1]) }
         $selectorErrors = $findings.Count
         foreach ($kind in $kinds) {
             $values = @(& $value $kind.Name | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
             if ($values.Count -eq 0) {
-                $findings.Add((New-ChangeFinding -Id $id -Message "$label has no $($kind.Name); use a slug from the settings or [`"*`"]"))
+                $findings.Add((New-ChangeFinding -Id $id -File $file -Message "$label has no $($kind.Name); use a slug from the settings or [`"*`"]"))
             } elseif ($values.Count -gt 1 -and $values -contains '*') {
-                $findings.Add((New-ChangeFinding -Id $id -Message "$label mixes '*' with other values in $($kind.Name); use [`"*`"] alone or a list of slugs"))
+                $findings.Add((New-ChangeFinding -Id $id -File $file -Message "$label mixes '*' with other values in $($kind.Name); use [`"*`"] alone or a list of slugs"))
             } elseif (-not (Test-Wildcard $values)) {
                 foreach ($slug in $values) {
-                    if ($slug -cnotin $kind.Slugs) { $findings.Add((New-ChangeFinding -Id $id -Message "$label names unknown $($kind.Single) '$slug'; use a slug from the settings or [`"*`"]")) }
+                    if ($slug -cnotin $kind.Slugs) { $findings.Add((New-ChangeFinding -Id $id -File $file -Message "$label names unknown $($kind.Single) '$slug'; use a slug from the settings or [`"*`"]")) }
                 }
             }
         }
@@ -646,7 +651,7 @@ function Test-RulebookChangeSet {
         $levelKey = if ($op -ceq 'release') { '' } else { Get-SelectorKey ([string[]]@(& $value 'levels')) }
         $key = '{0}|{1}|{2}|{3}' -f $op, $id, $levelKey, (Get-SelectorKey ([string[]]@(& $value 'stages')))
         if (-not $seen.Add($key)) {
-            $findings.Add((New-ChangeFinding -Id $id -Message "$label repeats an earlier change (same op, id, levels and stages)"))
+            $findings.Add((New-ChangeFinding -Id $id -File $file -Message "$label repeats an earlier change (same op, id, levels and stages)"))
         } elseif ($op -ceq 'release' -and $findings.Count -eq $selectorErrors) {
             # Two releases of one id may name different stages (one per stage cell of the cart), never the same stage:
             # the later one would find the id gone and report it as not quarantined.
@@ -656,7 +661,7 @@ function Test-RulebookChangeSet {
             $twice = @($twice)
             if ($twice.Count -gt 0) {
                 $noun = if ($twice.Count -eq 1) { 'stage' } else { 'stages' }
-                $findings.Add((New-ChangeFinding -Id $id -Message "$label`: release $id appears twice for $noun $($twice -join ', ')"))
+                $findings.Add((New-ChangeFinding -Id $id -File "quarantine.$($twice[0]).json" -Message "$label`: release $id appears twice for $noun $($twice -join ', ')"))
             }
         }
     }
@@ -673,13 +678,14 @@ function Invoke-RulebookChangeSet {
     stage of the settings (read only when the set has a release; Remove-RulebookQuarantine). A finding, a remove
     without a matching entry or an unreadable quarantine file stops there with Valid $false and Failure validation,
     before anything is copied. Otherwise the repository is copied to <WorkPath>/candidate, overrides.json is written
-    there (unless every override entry is unchanged), the quarantine file of every stage a release freed the id in is
-    written in the template layout (QuarantineChanges), and every matching endpoint of every item gets a row: the
+    there (unless every override entry is unchanged or reverted), the quarantine file of every stage a release freed
+    the id in is written in the template layout (QuarantineChanges), and every matching endpoint of every item gets a row: the
     effective action before and after with provenance, Changed and a Note (unchanged, justification updated, now
     unlisted, or not quarantined in <stage> for a released stage whose file did not list the id). A release item has
     Levels '*', no Action, Released and Unlisted (stage slugs) and Entry.Change released or unchanged. NoOp is true
     when every item is a no-op (D48): a set that changes no endpoint and whose entry is unchanged or would be new, a
-    release that frees the id nowhere; a no-op stops before the regeneration with Changes empty. Otherwise the
+    set whose new entry a later remove of the same cell takes out again and that remove (Entry.Change reverted on
+    both), a release that frees the id nowhere; a no-op stops before the regeneration with Changes empty. Otherwise the
     candidate is regenerated and validated (Findings, Valid) and Changes lists every file that differs from the
     repository { File, Change, Bytes }. HeadSha is the checked-out commit (Publish-RulebookChange refuses a base
     branch that moved since).
@@ -785,6 +791,12 @@ function Invoke-RulebookChangeSet {
             } elseif ($item.Op -ceq 'remove') {
                 $result = Remove-RulebookOverride -File $file -Id $item.Id -Levels $item.Levels -Stages $item.Stages
                 $item.Entry = [pscustomobject]@{ Change = 'removed'; Previous = $result.Entry; Entry = $null }
+                # The entry an earlier set of this change set added: the pair leaves overrides.json as it was.
+                $adder = @($items | Where-Object { $_.Op -ceq 'set' -and $_.Entry.Change -ceq 'added' -and [object]::ReferenceEquals($_.Entry.Entry, $result.Entry) })
+                if ($adder.Count -gt 0) {
+                    $adder[0].Entry.Change = 'reverted'
+                    $item.Entry.Change = 'reverted'
+                }
             } else {
                 $result = Set-RulebookOverride -File $file -Id $item.Id -Action $item.Action -Levels $item.Levels -Stages $item.Stages -Justification $item.Justification
                 $item.Entry = [pscustomobject]@{ Change = $result.Change; Previous = $result.Previous; Entry = $result.Entry }
@@ -792,7 +804,8 @@ function Invoke-RulebookChangeSet {
                 $item.Justification = $result.Entry.Justification
             }
         } catch {
-            $plan.Findings = @(New-ChangeFinding -Id $item.Id -Message $_.Exception.Message)
+            $findingFile = if ($item.Op -ceq 'release') { Get-ReleaseFile -Stages $item.Stages -Slugs $stageSlugs } else { $script:OverridesFile }
+            $plan.Findings = @(New-ChangeFinding -Id $item.Id -File $findingFile -Message $_.Exception.Message)
             $plan.Failure = 'validation'
             return $plan
         }
@@ -806,8 +819,9 @@ function Invoke-RulebookChangeSet {
     if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate -Recurse -Force }
     Copy-UpdateTree -Source $root -Destination $candidate
     $plan.CandidatePath = $candidate
-    # overrides.json only for an override item that changes its entry: a release alone never rewrites it.
-    if (@($items | Where-Object { $_.Op -cne 'release' -and $_.Entry.Change -cne 'unchanged' }).Count -gt 0) {
+    # overrides.json only for an override item that changes its entry: a release alone, or a set that a later remove
+    # reverts, never rewrites it.
+    if (@($items | Where-Object { $_.Op -cne 'release' -and $_.Entry.Change -cnotin 'unchanged', 'reverted' }).Count -gt 0) {
         $plan.OverridesChange = Write-OverridesFile -Path (Join-Path $candidate $script:OverridesFile) -File $file -WhatIf:$false -Confirm:$false
     }
     # The quarantine file of every stage a release freed the id in, in the template layout (written only when the
@@ -861,8 +875,10 @@ function Invoke-RulebookChangeSet {
         # D48: a set that changes no endpoint is a no-op when the entry is unchanged or would be new (a dead entry
         # that only repeats what the base gives is not written); a replaced or deduplicated entry is written. A
         # release is a no-op when no selected quarantine file lists the id; one that frees it is written, also when
-        # an override or a level decides every endpoint and none changes.
-        $Item.NoOp = ($Item.Op -ceq 'set' -and $Item.ChangedEndpoints.Count -eq 0 -and $Item.Entry.Change -cin 'unchanged', 'added') -or
+        # an override or a level decides every endpoint and none changes. A set and the remove that reverts it are
+        # no-ops, also when another item moves one of their endpoints.
+        $Item.NoOp = ($Item.Entry.Change -ceq 'reverted') -or
+        ($Item.Op -ceq 'set' -and $Item.ChangedEndpoints.Count -eq 0 -and $Item.Entry.Change -cin 'unchanged', 'added') -or
         ($Item.Op -ceq 'release' -and @($Item.Released).Count -eq 0)
         $Item.Notes = Get-ItemNote -Item $Item
     }
@@ -874,19 +890,19 @@ function Invoke-RulebookChangeSet {
     if ($dead.Count -gt 0) {
         foreach ($item in $dead) { [void]$file.Rules.Remove($item.Entry.Entry) }
         $overridesPath = Join-Path $candidate $script:OverridesFile
-        $live = @($items | Where-Object { $_.Op -cne 'release' -and $_.Entry.Change -cne 'unchanged' -and $dead -notcontains $_ })
+        # Back to the file of the repository first, so the change below (created or modified) is against the
+        # repository and not against the first write. When only dead entries touched overrides.json (next to a
+        # release), it stays at that: not rewritten in the template layout.
+        $original = Join-Path $root $script:OverridesFile
+        if (Test-Path -LiteralPath $original -PathType Leaf) {
+            Copy-Item -LiteralPath $original -Destination $overridesPath -Force
+        } elseif (Test-Path -LiteralPath $overridesPath -PathType Leaf) {
+            Remove-Item -LiteralPath $overridesPath -Force
+        }
+        $plan.OverridesChange = $null
+        $live = @($items | Where-Object { $_.Op -cne 'release' -and $_.Entry.Change -cnotin 'unchanged', 'reverted' -and $dead -notcontains $_ })
         if ($live.Count -gt 0) {
             $plan.OverridesChange = Write-OverridesFile -Path $overridesPath -File $file -WhatIf:$false -Confirm:$false
-        } else {
-            # Only dead entries touched overrides.json (next to a release): the file of the repository stays as it
-            # was, not rewritten in the template layout.
-            $original = Join-Path $root $script:OverridesFile
-            if (Test-Path -LiteralPath $original -PathType Leaf) {
-                Copy-Item -LiteralPath $original -Destination $overridesPath -Force
-            } elseif (Test-Path -LiteralPath $overridesPath -PathType Leaf) {
-                Remove-Item -LiteralPath $overridesPath -Force
-            }
-            $plan.OverridesChange = $null
         }
         try {
             $after = Read-RulebookInputs -RepositoryRoot $candidate
