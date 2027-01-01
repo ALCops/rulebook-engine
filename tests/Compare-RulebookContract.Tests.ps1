@@ -86,6 +86,9 @@ Describe 'Compare-ContractSchema' {
         @{ Name = 'an added contains'; Old = '{}'; New = '{"contains":{"const":1}}'; Items = @(':contains') }
         @{ Name = 'an unknown keyword'; Old = '{}'; New = '{"not":{"const":1}}'; Items = @(':not') }
         @{ Name = 'a changed default'; Old = '{"properties":{"a":{"default":"x"}}}'; New = '{"properties":{"a":{"default":"y"}}}'; Items = @('a:default') }
+        @{ Name = 'a changed default under a pattern that matches too'; Old = '{"properties":{"ab":{"type":"string","default":"x"}},"patternProperties":{"^a":{"type":"string"}}}'; New = '{"properties":{"ab":{"type":"string","default":"y"}},"patternProperties":{"^a":{"type":"string"}}}'; Items = @('ab:default') }
+        @{ Name = 'a removed default under a pattern that matches too'; Old = '{"properties":{"ab":{"default":"x"}},"patternProperties":{"^a":{}}}'; New = '{"properties":{"ab":{}},"patternProperties":{"^a":{}}}'; Items = @('ab:default') }
+        @{ Name = 'a changed default once when no pattern accepts the property'; Old = '{"properties":{"ab":{"default":"x"}},"patternProperties":{"^a":{"minLength":1}}}'; New = '{"properties":{"ab":{"default":"y","maxLength":9}},"patternProperties":{"^a":{"minLength":1}}}'; Items = @('ab:maxLength', 'ab:default') }
         @{ Name = 'a removed anyOf branch'; Old = '{"anyOf":[{"const":1},{"const":2}]}'; New = '{"anyOf":[{"const":1}]}'; Items = @('anyOf[1]=2') }
         @{ Name = 'an anyOf where there was none'; Old = '{}'; New = '{"anyOf":[{"const":1},{"const":2}]}'; Items = @(':anyOf') }
         @{ Name = 'anyOf turned into oneOf'; Old = '{"anyOf":[{"const":1}]}'; New = '{"oneOf":[{"const":1}]}'; Items = @(':oneOf') }

@@ -234,8 +234,15 @@ function Compare-SchemaNode {
     $newProperties = Get-SubSchema $Candidate 'properties'
     foreach ($name in [string[]]@(@($oldProperties.get_Keys()) + @($newProperties.get_Keys()) | Select-Object -Unique)) {
         $oldSchemas = Get-PropertySchema $Baseline $name
-        foreach ($new in (Get-PropertySchema $Candidate $name)) {
-            Compare-SchemaBranch -Pairs @(foreach ($old in $oldSchemas) { @{ Baseline = $old; Candidate = $new; Path = (& $join $name) } })
+        $newSchemas = Get-PropertySchema $Candidate $name
+        $found = @(foreach ($new in $newSchemas) {
+                Compare-SchemaBranch -Pairs @(foreach ($old in $oldSchemas) { @{ Baseline = $old; Candidate = $new; Path = (& $join $name) } })
+            })
+        $found
+        # A default is no constraint: a matching pattern that accepts the same values does not make up for it. So the
+        # listed schema (the first one) is compared on its own for its defaults.
+        if ($oldProperties.Contains($name) -and $oldSchemas.Count -gt 1) {
+            Compare-SchemaNode -Baseline $oldSchemas[0] -Candidate $newSchemas[0] -Path (& $join $name) | Where-Object { $_.Item.EndsWith(':default') -and $_.Item -cnotin @($found | ForEach-Object Item) }
         }
     }
     $oldPatterns = Get-SubSchema $Baseline 'patternProperties'
