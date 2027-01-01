@@ -29,6 +29,11 @@ BeforeAll {
     }
 }
 
+AfterAll {
+    # The script imports both into the session.
+    Remove-Module Rulebook.Generate, Rulebook.Common -ErrorAction SilentlyContinue
+}
+
 Describe 'Extract-Inventory.ps1' {
     BeforeAll {
         # In the Describe, not at the root: Pester removes what a Describe adds with -Force, and git objects are read-only.
@@ -71,7 +76,7 @@ Describe 'Extract-Inventory.ps1' {
 
     It 'stops before it writes an inventory when the clone does not have the tag' {
         $out = Join-Path $TestDrive 'missing'
-        { & $entry -SdkRoot $sdk -AnalyzersRoot $analyzers -OutDir $out -AnalyzersTag 'v9.9.9' 6>$null } | Should-Throw -ExceptionMessage '*has no tag v9.9.9; fetch its tags*'
+        { & $entry -SdkRoot $sdk -AnalyzersRoot $analyzers -OutDir $out -AnalyzersTag 'v9.9.9' 6>$null } | Should-Throw -ExceptionMessage '*Cannot read tag v9.9.9 of *fetch its tags*git: fatal:*'
         Test-Path -LiteralPath (Join-Path $out 'inventory.json') | Should-BeFalse
     }
 }

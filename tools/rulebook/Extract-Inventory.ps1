@@ -44,12 +44,13 @@ function Get-GitFile([string]$repo, [string]$ref, [string]$relPath) {
     return $result.Output
 }
 function Get-AnalyzersFile([string]$relPath) {
-    $text = Get-GitFile $AnalyzersRoot "refs/tags/$AnalyzersTag" $relPath
-    if (-not $text) { throw "$relPath does not exist at tag $AnalyzersTag of $AnalyzersRoot" }
-    return $text
+    $result = Invoke-Git -Root $AnalyzersRoot -Arguments @('show', "refs/tags/${AnalyzersTag}:$relPath")
+    if ($result.ExitCode -ne 0) { throw "Cannot read $relPath at tag $AnalyzersTag of ${AnalyzersRoot}; git: $($result.Error.Trim())" }
+    return $result.Output
 }
-if ((Invoke-Git -Root $AnalyzersRoot -Arguments @('rev-parse', '--verify', '--quiet', "refs/tags/$AnalyzersTag")).ExitCode -ne 0) {
-    throw "$AnalyzersRoot has no tag $AnalyzersTag; fetch its tags (git -C <path> fetch --tags) or pass -AnalyzersTag"
+$tagCheck = Invoke-Git -Root $AnalyzersRoot -Arguments @('rev-parse', '--verify', "refs/tags/$AnalyzersTag")
+if ($tagCheck.ExitCode -ne 0) {
+    throw "Cannot read tag $AnalyzersTag of ${AnalyzersRoot}; if it is missing, fetch its tags (git -C <path> fetch --tags) or pass -AnalyzersTag; git: $($tagCheck.Error.Trim())"
 }
 
 $rows = [System.Collections.Generic.List[object]]::new()
