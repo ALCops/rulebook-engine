@@ -65,28 +65,13 @@ function ConvertFrom-QuarantineFileText {
     .SYNOPSIS
     A quarantine file as { Schema, Rules (ordinal ordered map id -> justification or $null), Path, Exists }.
     .DESCRIPTION
-    Read with System.Text.Json (comments and trailing commas accepted, as ConvertFrom-Json accepts them), so a
-    justification that looks like a date stays the text it was and a release writes it back unchanged.
+    Read with ConvertFrom-RulebookJsonText (Rulebook.Common), the reader of Rulebook.Generate, so a justification that
+    looks like a date stays the text it was and a release writes it back unchanged.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][string]$Path)
-    try {
-        $options = [System.Text.Json.JsonDocumentOptions]::new()
-        $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Skip
-        $options.AllowTrailingCommas = $true
-        $document = [System.Text.Json.JsonDocument]::Parse($Text, $options)
-    } catch {
-        # The JsonException behind the method-call wrapper, without its position suffix (the shape of the old
-        # ConvertFrom-Json message).
-        $reason = ($_.Exception.InnerException.Message -replace '\s*LineNumber: \d+ \| BytePositionInLine: \d+\.\s*\z', '').Trim()
-        throw "Invalid JSON in $Path`: $reason"
-    }
-    try {
-        $json = ConvertFrom-JsonElement $document.RootElement
-    } finally {
-        $document.Dispose()
-    }
+    $json = ConvertFrom-RulebookJsonText -Text $Text -Path $Path
     if ($json -isnot [System.Collections.IDictionary] -or $json['rules'] -isnot [System.Collections.IList]) { throw "$Path has no rules array" }
     $rules = Get-OrdinalMap
     foreach ($rule in $json['rules']) {

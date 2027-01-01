@@ -331,6 +331,21 @@ Describe 'Export-RulebookSiteData' {
         (Read-Text $out).Contains('"justification": "House style"') | Should-Be $Included
     }
 
+    It 'writes a justification that looks like a date as the override and quarantine files have it (<Text>)' -ForEach @(
+        @{ Text = '2026-10-03T10:00:00' }
+        @{ Text = '2026-10-03T00:00:00' }
+        @{ Text = '2026-10-03T12:00:00+02:00' }
+    ) {
+        $root = Copy-Fixture
+        Edit-FixtureJson -Path (Join-Path $root '.github' 'Rulebook-Settings.json') -Script { $_['site']['includeJustifications'] = $true }
+        Write-FixtureText -Path (Join-Path $root 'overrides.json') -Text ('{ "rules": [ { "id": "AA0072", "action": "Info", "levels": ["*"], "stages": ["*"], "justification": "' + $Text + '" } ] }')
+        Write-FixtureText -Path (Join-Path $root 'quarantine.ci.json') -Text ('{ "rules": [ { "id": "LC0099", "justification": "' + $Text + '" } ] }')
+        $out = Join-Path (Get-TestFolder) 'rulebook.json'
+        $null = Export-RulebookSiteData -RepositoryRoot $root -BaseUrl $baseUrl -OutFile $out
+        # On the text: ConvertFrom-Json would turn the value into a DateTime.
+        [regex]::Matches((Read-Text $out), '"justification": "' + [regex]::Escape($Text) + '"').Count | Should-Be 2
+    }
+
     It 'throws when the settings are missing' {
         $root = Copy-Fixture
         Remove-Item -LiteralPath (Join-Path $root '.github' 'Rulebook-Settings.json')

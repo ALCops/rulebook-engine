@@ -289,8 +289,8 @@ function Read-OverridesFile {
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $file }
     $file.Exists = $true
     try {
-        # Comments and trailing commas are accepted as ConvertFrom-Json accepts them (Rulebook.Generate reads the
-        # same file); the writer drops them.
+        # Comments and trailing commas are accepted as ConvertFrom-RulebookJsonText accepts them (Rulebook.Generate reads
+        # the same file); the writer drops them.
         $options = [System.Text.Json.JsonDocumentOptions]::new()
         $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Skip
         $options.AllowTrailingCommas = $true

@@ -157,7 +157,7 @@ The line numbers are those of the WP12 testing-docs pull request on its Linux CI
 | `modules/Rulebook.Extract.psm1` | 205-208, 210 | 5 | The body of the `AssemblyResolve` handler of the in-process extraction: on `ubuntu-latest` the runtime finds the stub dependencies next to the loading assembly on its own and never asks the handler; on Windows it asks, and the in-process case covers these lines there. |
 | `modules/Rulebook.Extract.psm1` | 219, 265, 271-274, 284 | 7 | An assembly that does not load or a type that cannot be instantiated, in the in-process call; the child-process cases (BrokenCop, MissingDependency) prove the same failures, but the coverage tracer does not see the child. |
 | `modules/Rulebook.Extract.psm1` | 401 | 1 | The child wrote a result file that is not JSON; not reproducible with the stubs. |
-| `modules/Rulebook.Generate.psm1` | 1008 | 1 | A change declined at a `-Confirm` prompt; interactive only. |
+| `modules/Rulebook.Generate.psm1` | 997 | 1 | (#121 numbering.) A change declined at a `-Confirm` prompt; interactive only. |
 | `modules/Rulebook.GitHub.psm1` | 76-78 | 3 | An API error answer without a JSON message; every mocked error has one. |
 | `modules/Rulebook.GitHub.psm1` | 242 | 1 | A GitHub App private key that is JSON but not PEM; the token tests use a generated key. |
 | `modules/Rulebook.GitHub.psm1` | 419 | 1 | A zipball without the single top folder GitHub always writes. |
