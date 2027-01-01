@@ -1183,8 +1183,35 @@ Describe 'ConvertFrom-RulebookIssueBody' {
         $parsed.Note | Should-Be $note
     }
 
-    It 'reads a body of many unclosed fences in linear time' {
-        $body = "### Changes`n`n{}`n`n### Note`n`n" + ("``````a`n" * 13000) + 'end'
+    It 'ends the Changes section at a heading that is no form label: <Name>' -ForEach @(
+        @{ Name = '_No response_'; Field = "_No response_`n`n" }
+        @{ Name = 'nothing'; Field = '' }
+    ) {
+        $parsed = ConvertFrom-RulebookIssueBody -Body "### Changes`n`n$Field### Example`n`n``````json`n{`"example`":1}`n```````n`n### Other`n`n### Note`n`nKept"
+        $parsed.Errors | Should-BeCollection @('The Changes field is empty.')
+        $parsed.ChangesText | Should-Be ''
+        $parsed.Note | Should-Be 'Kept'
+    }
+
+    It 'ends an unfenced change set at a heading that is no form label' {
+        (ConvertFrom-RulebookIssueBody -Body "### Changes`n`n{}`n`n### Example`n`nx").ChangesText | Should-Be '{}'
+    }
+
+    It 'pairs a stray fence above ### Changes with the end of the json block, as CommonMark does' {
+        $parsed = ConvertFrom-RulebookIssueBody -Body "```````n### Changes`n`n``````json`n{}`n```````n`n### Note`n`nKept"
+        $parsed.Errors.Count | Should-Be 1
+        $parsed.Errors[0] | Should-MatchString 'has no "### Changes" section'
+        $parsed.Note | Should-Be 'Kept'
+    }
+
+    It 'reads a body of 65536 characters with many fences in linear time: <Name>' -ForEach @(
+        @{ Name = 'unclosed, one length'; Fences = "``````a`n" * 13000 }
+        @{ Name = 'unclosed, ever shorter'; Fences = -join (250..3 | ForEach-Object { ('`' * $_) + "a`n" }) }
+        @{ Name = 'unclosed, ever shorter, above shorter closing fences'; Fences = (-join (250..4 | ForEach-Object { ('`' * $_) + "a`n" })) + ("```````n" * 8000) }
+        @{ Name = 'closed'; Fences = "``````a`n```````n" * 7000 }
+    ) {
+        $body = "### Changes`n`n{}`n`n### Note`n`n" + $Fences
+        $body += "`n" * [Math]::Max(0, 65533 - $body.Length) + 'end'
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         $parsed = ConvertFrom-RulebookIssueBody -Body $body
         $watch.Stop()

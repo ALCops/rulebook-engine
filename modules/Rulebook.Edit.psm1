@@ -1128,14 +1128,13 @@ function ConvertFrom-RulebookIssueBody {
     The change set text and the note of a rulebook-change issue body: { ChangesText, Note, Errors }.
     .DESCRIPTION
     The body as GitHub renders the issue form: one '### <label>' section per field. CRLF becomes LF; a $null body is
-    ''. Sections split at a line '### Changes' or '### Note', the labels of the form (case-sensitive, trailing blanks
-    ignored), outside a closed fenced code block; any other heading is content of its section. An unclosed fence hides
-    no heading. Text above the first section is ignored. ChangesText is the content of the first fenced code block
-    (``` or ~~~, info string optional, an unclosed fence runs to the end of the section) in the first section headed
-    exactly 'Changes', or the section text itself when it has no fence, trimmed. Note is the first section headed
-    'Note', trimmed; GitHub's '_No response_' for an empty field and an absent section are ''. Errors lists a missing
-    Changes section and an empty Changes field; a later section with the same label and every later code block of
-    Changes are ignored. Returns data, never throws.
+    ''. A line '### Changes' or '### Note', the labels of the form (case-sensitive, trailing blanks ignored), starts a
+    section; any other '### ' heading ends the Changes section and is content of the Note. A heading inside a closed
+    fenced code block does not count; a fence that nothing closes hides no heading. Text above the first section is
+    ignored. ChangesText is the content of the first fenced code block (``` or ~~~, info string optional, an unclosed
+    fence runs to the end of the section) in the first section headed exactly 'Changes', or the section text itself
+    when it has no fence, trimmed. Note is the first section headed 'Note', trimmed; GitHub's '_No response_' for an empty field and an absent section are ''. Errors lists a missing
+    Changes section and an empty Changes field; every other section and every later code block of Changes are ignored. Returns data, never throws.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -1146,22 +1145,29 @@ function ConvertFrom-RulebookIssueBody {
     $sections = [System.Collections.Generic.List[object]]::new()
     $current = $null
     $bodyLines = $text.Split("`n")
-    # Per fence character the shortest marker found unclosed: a longer one further down is unclosed too, so a body of
-    # unclosed fences is not searched to its end for each of them.
-    $unclosed = @{ '`' = [int]::MaxValue; '~' = [int]::MaxValue }
+    # Per line and fence character the longest closing fence from that line on: an opening fence without one is unclosed
+    # and never searched for, and the search for the others moves $fenceEnd on, so the split stays linear in the body.
+    $longest = @{ '`' = [int[]]::new($bodyLines.Count + 1); '~' = [int[]]::new($bodyLines.Count + 1) }
+    for ($i = $bodyLines.Count - 1; $i -ge 0; $i--) {
+        foreach ($character in '`', '~') { $longest[$character][$i] = $longest[$character][$i + 1] }
+        if (-not ($bodyLines[$i].Contains('```') -or $bodyLines[$i].Contains('~~~'))) { continue }
+        $marker = Get-FenceMarker -Line $bodyLines[$i]
+        if ($marker -eq '' -or $bodyLines[$i].Trim() -cne $marker) { continue }
+        $character = $marker.Substring(0, 1)
+        $longest[$character][$i] = [Math]::Max($longest[$character][$i], $marker.Length)
+    }
     $fenceEnd = -1
     for ($i = 0; $i -lt $bodyLines.Count; $i++) {
         $line = $bodyLines[$i]
-        if ($i -gt $fenceEnd) {
+        if ($i -gt $fenceEnd -and ($line.Contains('```') -or $line.Contains('~~~'))) {
             $marker = Get-FenceOpening -Line $line
-            if ($marker -ne '' -and $marker.Length -lt $unclosed[$marker.Substring(0, 1)]) {
-                $end = Find-FenceEnd -Lines $bodyLines -Start $i -Marker $marker
-                if ($end -lt 0) { $unclosed[$marker.Substring(0, 1)] = $marker.Length } else { $fenceEnd = $end }
+            if ($marker -ne '' -and $longest[$marker.Substring(0, 1)][$i + 1] -ge $marker.Length) {
+                $fenceEnd = Find-FenceEnd -Lines $bodyLines -Start $i -Marker $marker
             }
         }
         # A prefix test and a trim, not a regex: a lazy group before trailing blanks is quadratic on a long line.
         $heading = if ($i -gt $fenceEnd -and $line.StartsWith('### ', [System.StringComparison]::Ordinal)) { $line.Substring(4).TrimEnd() } else { '' }
-        if ($script:IssueFormLabels -ccontains $heading) {
+        if ($heading -ne '' -and ($script:IssueFormLabels -ccontains $heading -or ($null -ne $current -and $current.Heading -cne 'Note'))) {
             $current = [pscustomobject]@{ Heading = $heading; Lines = [System.Collections.Generic.List[string]]::new() }
             $sections.Add($current)
         } elseif ($null -ne $current) {
