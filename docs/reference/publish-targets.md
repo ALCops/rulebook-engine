@@ -199,7 +199,7 @@ A private dist repository makes every raw URL `404` for the compiler; the check 
 
 ## 9. Manual run of #55 (dist-repo)
 
-Run from a workstation on 2026-12-31 (UTC) with the branch `loop/55-publish-target-dist-repo-raw` at `f065e2b` (the push step and the check as committed; run 2 onwards with the index fix of the next commit): no workflow run, because a run needs the `GHTOKENWORKFLOW` secret in an organization repository. The dist repository is the public scratch repository [`Arthurvdv/rulebook-loop-55`](https://github.com/Arthurvdv/rulebook-loop-55), created empty with `gh repo create --public`. The script copies the engine's `template/` to a work folder, sets `"publish": { "target": "dist-repo", "repository": "Arthurvdv/rulebook-loop-55", "branch": "main" }` with `baseUrl` empty, and calls the action's entry script three times per run, as the composite action does:
+Run from a workstation on 2026-12-31 (UTC) with the branch `loop/55-publish-target-dist-repo-raw` at `f065e2b` (the push step and the check as committed; run 2 onwards with the index fix of the next commit): the workflow run with the `GHTOKENWORKFLOW` secret followed the next day (below). The dist repository was the public scratch repository `Arthurvdv/rulebook-loop-55` (deleted since), created empty with `gh repo create --public`. The script copies the engine's `template/` to a work folder, sets `"publish": { "target": "dist-repo", "repository": "Arthurvdv/rulebook-loop-55", "branch": "main" }` with `baseUrl` empty, and calls the action's entry script three times per run, as the composite action does:
 
 ```powershell
 $common = @{ RepositoryRoot = $root; StagingPath = $staging; ManifestPath = $manifest; Repository = 'Arthurvdv/rulebook-loop-55-source' }
@@ -212,12 +212,23 @@ The token is a personal `gh` token (`Write token: pat`); the GitHub App exchange
 
 | Run | Commit | Result |
 |---|---|---|
-| 1, empty repository, 20:28 | [`a580718`](https://github.com/Arthurvdv/rulebook-loop-55/commit/a5807188eb93) at 20:28:50 | Stage: base URL `https://raw.githubusercontent.com/Arthurvdv/rulebook-loop-55/main`, 12 endpoints, 12 skeletons, `rulebook.json`, the catalog and `index.html` (27 files), the `site.enabled` warning. Push: the branch `main` created, 27 added. Check: 26 of 27 URLs on the first attempt; `<baseUrl>/` stayed `404` for the whole 360 s window (13 attempts): the raw host serves no folder URL, while `<baseUrl>/index.html` answered `200 text/plain; charset=utf-8`. Fixed in the next commit: the index is checked as `<baseUrl>/index.html`. |
-| 2, same settings, 20:35 | [`2286bfc`](https://github.com/Arthurvdv/rulebook-loop-55/commit/2286bfc1a1a3) at 20:35:34 | Push: 0 added, 1 changed (`rulebook.json`, its `generatedAt`), 0 removed. Check: 27 of 27 URLs on the first attempt, the last after 9.5 s; the changed `rulebook.json` included, because its last fetch was more than 300 s earlier. |
-| 3, stage `vNext` removed from the settings, 20:36 | [`6749ba5`](https://github.com/Arthurvdv/rulebook-loop-55/commit/6749ba53031d) at 20:36:06 | Stage: 8 endpoints, 8 skeletons (19 files). Push: 0 added, 2 changed (`index.html`, `rulebook.json`), 8 removed (the four `rulesets/*.vnext.ruleset.json` and the four `skeletons/*.vnext.ruleset.json`), in one commit. Check: 19 of 19 URLs; the 17 unchanged on the first attempt, `rulebook.json` and `index.html` after 10 attempts at 278 s: the raw host served the copies of run 2's check (fetched about 20 s after that push) until its `max-age=300` ran out. |
+| 1, empty repository, 20:28 | `a580718` at 20:28:50 | Stage: base URL `https://raw.githubusercontent.com/Arthurvdv/rulebook-loop-55/main`, 12 endpoints, 12 skeletons, `rulebook.json`, the catalog and `index.html` (27 files), the `site.enabled` warning. Push: the branch `main` created, 27 added. Check: 26 of 27 URLs on the first attempt; `<baseUrl>/` stayed `404` for the whole 360 s window (13 attempts): the raw host serves no folder URL, while `<baseUrl>/index.html` answered `200 text/plain; charset=utf-8`. Fixed in the next commit: the index is checked as `<baseUrl>/index.html`. |
+| 2, same settings, 20:35 | `2286bfc` at 20:35:34 | Push: 0 added, 1 changed (`rulebook.json`, its `generatedAt`), 0 removed. Check: 27 of 27 URLs on the first attempt, the last after 9.5 s; the changed `rulebook.json` included, because its last fetch was more than 300 s earlier. |
+| 3, stage `vNext` removed from the settings, 20:36 | `6749ba5` at 20:36:06 | Stage: 8 endpoints, 8 skeletons (19 files). Push: 0 added, 2 changed (`index.html`, `rulebook.json`), 8 removed (the four `rulesets/*.vnext.ruleset.json` and the four `skeletons/*.vnext.ruleset.json`), in one commit. Check: 19 of 19 URLs; the 17 unchanged on the first attempt, `rulebook.json` and `index.html` after 10 attempts at 278 s: the raw host served the copies of run 2's check (fetched about 20 s after that push) until its `max-age=300` ran out. |
 | `curl` at 20:40:49 | | `rulesets/strict.vnext.ruleset.json` and `skeletons/strict.vnext.ruleset.json` `404`; `rulesets/strict.ci.ruleset.json` and `index.html` `200` with `Cache-Control: max-age=300`. |
 
-So the raw cache is observable: a URL fetched less than 300 s before a push keeps its old body (and a removed file its `200`) until the cache expires, and the 360 s window covered the 278 s it took. No AL compile was run against these URLs; spike (a) compiled against a raw URL of the same host. The scratch repository stays as it is.
+So the raw cache is observable: a URL fetched less than 300 s before a push keeps its old body (and a removed file its `200`) until the cache expires, and the 360 s window covered the 278 s it took. No AL compile was run against these URLs; spike (a) compiled against a raw URL of the same host.
+
+### Workflow run
+
+Run on 2027-01-01 (UTC) in GitHub Actions, with the engine's actions at `@main` (`e228157`). The rulebook repository was a private scratch repository with the content of `ALCops/rulebook@preview` (`8330f82`), and `publish` set to `dist-repo` with a public, empty scratch repository as `repository` and `main` as `branch`. Both are deleted after the run.
+
+| Run | Result |
+|---|---|
+| Without the secret (twice: the first push, then by hand) | Validate and stage pass, the push step fails with "The GHTOKENWORKFLOW secret is needed to push to the dist repository ...", nothing is pushed and the check is skipped. |
+| With a fine-grained personal access token (Contents read and write on the dist repository only) as `GHTOKENWORKFLOW`, 07:26 | `Publish.yaml` passes the secret (`Write token: pat`). Push: `affce59`, branch `main` created, 27 added, by the run's actor. Check: 27 of 27 URLs, the last after 2.5 s. |
+
+The GitHub App exchange on the dist repository is still covered by the Pester tests only.
 
 ## 10. Backlog targets
 
