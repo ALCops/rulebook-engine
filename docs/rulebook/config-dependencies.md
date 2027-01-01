@@ -42,13 +42,13 @@ Recommended `AppSourceCop.json` per kind of project:
 
 ## 3. alcops.json (ALCops)
 
-Every rule in this table works without an `alcops.json`; the keys change what it checks. The LinterCop rows are derived from the ALCops source at v1.4.1.
+Every rule in this table works without an `alcops.json`; the keys change what it checks. The LinterCop rows, and what section 4 says about LC0091, are derived from the ALCops source at v1.4.1.
 
 | Token | Ids | Built-in default |
 |---|---|---|
 | `alcops.json:CognitiveComplexityThreshold` | LC0089, LC0089i, LC0090 | 15; the gate of LC0090. LC0089 reports every score and only shows the threshold, LC0089i does not read it. |
 | `alcops.json:CyclomaticComplexityThreshold` | LC0009, LC0010 | 8; the gate of LC0010. LC0009 reports every score and only shows the threshold. |
-| `alcops.json:MaintainabilityIndexThreshold` | LC0007, LC0008 | 20; the gate of LC0008. LC0007 reports every score and only shows the threshold. |
+| `alcops.json:MaintainabilityIndexThreshold` | LC0007, LC0008 | 20; the gate of LC0008. LC0007 reports every score and only shows the threshold. Neither is reported when the ruleset sets the other to `None`. |
 | `alcops.json:LanguagesToTranslate` | LC0091 | every target language found in the XLIFF files under `Translations/`. Listed languages replace that set: files in other languages are ignored, and a listed language without a file counts as missing for every text. |
 | `alcops.json:NamingPatterns` | LC0092 | built-in patterns for every target except `EnumValue`, which is not checked. An entry replaces both built-in patterns of its target and of the targets that inherit from it and have no entry of their own, or switches the check on for `EnumValue`. |
 | `alcops.json:SubscriberNamingPattern`, `alcops.json:KnownAcronyms` | LC0098 | the built-in template `{Event Source}_{Event Name}[_{Element Name}]`, which `SubscriberNamingPattern` replaces, and a built-in acronym list, which `KnownAcronyms` extends or overrides |
@@ -60,4 +60,4 @@ CM0001 reports an `alcops.json` that cannot be loaded and is `Warning` at every 
 
 ## 4. XLIFF translation files
 
-AS0057, AS0087, AS0125, LC0091 and PC0039 read the `Translations/*.xlf` files of the project and are silent without them, with one exception: when `LanguagesToTranslate` lists languages, LC0091 reports every translatable text as missing in them even without a file (from the source). LC0091 is also silent when `features` in `app.json` does not turn on translation files. The compiler warnings AL0472, AL0473, AL0479, AL1029 and AL1030 report problems inside those files and are relaxed to `Info` in the `CI` stage (`stages/ci.json`) because a translation round-trip is usually a separate process from the code change; LC0091 and PC0039 are relaxed for the same reason.
+AS0057, AS0087, AS0125, LC0091 and PC0039 read the `Translations/*.xlf` files of the project and are silent without them, with one exception: when `LanguagesToTranslate` lists languages, LC0091 reports every translatable text as missing in them even without a file. LC0091 is also silent when `features` in `app.json` does not turn on translation files. The compiler warnings AL0472, AL0473, AL0479, AL1029 and AL1030 report problems inside those files and are relaxed to `Info` in the `CI` stage (`stages/ci.json`) because a translation round-trip is usually a separate process from the code change; LC0091 and PC0039 are relaxed for the same reason.
