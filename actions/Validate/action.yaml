@@ -42,7 +42,10 @@ runs:
           RepositoryRoot  = $env:INPUT_REPOSITORYROOT
           FailOnWarning   = $env:INPUT_FAILONWARNING -eq 'true'
           CheckForUpdates = $env:INPUT_CHECKFORUPDATES
+          GitHubToken     = $env:GITHUB_TOKEN
         }
+        # The token is a parameter from here on; the child processes (git) do not inherit it.
+        Remove-Item -LiteralPath Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
         # The result object is the last pipeline output; anything a module emits before it is ignored.
         $result = @(& (Join-Path $env:GITHUB_ACTION_PATH 'Validate.ps1') @parameters)[-1]
         if ($null -eq $result -or $null -eq $result.PSObject.Properties['ExitCode']) { Write-Host '::error::Validate.ps1 returned no result'; exit 1 }

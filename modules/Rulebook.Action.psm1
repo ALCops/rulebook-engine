@@ -1,8 +1,8 @@
 #requires -Version 7.4
 # Rulebook.Action: the helpers the entry scripts under actions/ share (#58). Workflow command escaping and the
-# annotation lines, the run context (annotations, error messages, the first failure kind), the job summary and
-# GITHUB_OUTPUT writers, path resolution against the PowerShell location, the settings reader with the secret name check
-# (Get-RulebookActionSettings, #120), and the Markdown helpers for summaries and pull request bodies (Format-TableCell,
+# annotation lines, the run context (annotations, error messages, the first failure kind, the secrets to hide), the job
+# summary and GITHUB_OUTPUT writers, path resolution against the PowerShell location, the settings reader with the
+# secret name check (Get-RulebookActionSettings, #120), and the Markdown helpers for summaries and pull request bodies (Format-TableCell,
 # ConvertTo-SingleLine, Get-EffectiveDiffBlock, Limit-SummaryText). A leaf module: it imports no other engine module, so
 # every module and entry script can import it.
 
@@ -51,11 +51,12 @@ function Format-TableCell {
 function New-ActionContext {
     <#
     .SYNOPSIS
-    The run context of an entry script: { Title, Annotations, ErrorMessages, Failure }.
+    The run context of an entry script: { Title, Annotations, ErrorMessages, Failure, Secrets }.
     .DESCRIPTION
     Title is the default annotation title (the action name). Annotations collects every workflow command line
     Add-Annotation writes, ErrorMessages the message of every error annotation (unescaped), and Failure holds the
     first failure kind Add-Failure records ($null until then). Publish lists ErrorMessages in its failure summary.
+    Secrets holds the values Add-Secret records and Hide-Secret replaces.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Builds an object; changes no state')]
     [CmdletBinding()]
@@ -66,7 +67,40 @@ function New-ActionContext {
         Annotations   = [System.Collections.Generic.List[string]]::new()
         ErrorMessages = [System.Collections.Generic.List[string]]::new()
         Failure       = $null
+        Secrets       = [System.Collections.Generic.List[string]]::new()
     }
+}
+
+function Add-Secret {
+    <#
+    .SYNOPSIS
+    Records a secret value in -Context, so that Hide-Secret and Add-Annotation replace it.
+    .DESCRIPTION
+    The value is recorded trimmed (a secret pasted with a line end may appear without it), and that also on one line
+    (as ConvertTo-SingleLine writes it). A value below four characters is not recorded.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][pscustomobject]$Context, [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Value)
+    $trimmed = ([string]$Value).Trim()
+    if ($trimmed.Length -lt 4) { return }
+    foreach ($form in $trimmed, (ConvertTo-SingleLine $trimmed)) {
+        if (-not $Context.Secrets.Contains($form)) { $Context.Secrets.Add($form) }
+    }
+}
+
+function Hide-Secret {
+    <#
+    .SYNOPSIS
+    The text with every secret of -Context replaced by ***: ::add-mask:: masks the log, not a comment or a summary.
+    .DESCRIPTION
+    Longer values are replaced first, so a secret that contains another one goes as a whole. $null comes back as ''.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][pscustomobject]$Context, [Parameter(Position = 0)][AllowNull()][AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    foreach ($secret in @($Context.Secrets | Sort-Object -Property Length -Descending)) { $Text = $Text.Replace($secret, '***') }
+    return $Text
 }
 
 function Add-Annotation {
@@ -75,7 +109,8 @@ function Add-Annotation {
     Writes one workflow command, ::<command> [file=<file>,]title=<title>::<message>, and collects it in -Context.
     .DESCRIPTION
     -Title defaults to the title of the context. File and title are escaped as property values, the message as the
-    message part. An error annotation also adds -Message (unescaped) to Context.ErrorMessages. Returns nothing.
+    message part, with the secrets of the context hidden (Hide-Secret). An error annotation also adds that message
+    (unescaped) to Context.ErrorMessages. Returns nothing.
     #>
     [CmdletBinding()]
     param(
@@ -86,6 +121,7 @@ function Add-Annotation {
         [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Message
     )
     if (-not $PSBoundParameters.ContainsKey('Title')) { $Title = $Context.Title }
+    $Message = Hide-Secret -Context $Context $Message
     $properties = "title=$(Format-AnnotationText $Title -Property)"
     if ($File) { $properties = "file=$(Format-AnnotationText $File -Property),$properties" }
     $line = "::$Command $properties::$(Format-AnnotationText $Message)"
@@ -320,11 +356,13 @@ function Limit-SummaryText {
 Export-ModuleMember -Function @(
     'Add-Annotation'
     'Add-Failure'
+    'Add-Secret'
     'ConvertTo-SingleLine'
     'Format-AnnotationText'
     'Format-TableCell'
     'Get-EffectiveDiffBlock'
     'Get-RulebookActionSettings'
+    'Hide-Secret'
     'Limit-SummaryText'
     'New-ActionContext'
     'Resolve-ActionPath'

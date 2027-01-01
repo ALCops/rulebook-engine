@@ -12,7 +12,8 @@ warnings with -FailOnWarning. The script never calls exit, so tests run it in-pr
 check; '' (the default) follows update.check of the settings, true when absent. Omitting -CheckForUpdates follows
 update.check of the settings; pass 'false' to skip the check. Any other value turns the check off and says so in the
 log. The check runs in check mode (Rulebook.Update): the template of the settings at the head of its branch,
-downloaded with GITHUB_TOKEN (never the write token), or -TemplatePath and -InstalledTemplatePath as local folders.
+downloaded with -GitHubToken, GITHUB_TOKEN by default (never the write token), or -TemplatePath and
+-InstalledTemplatePath as local folders.
 An empty templateSha is recovered from the repository's root commit (D50: the checkout, else GITHUB_REPOSITORY at
 GITHUB_SHA through the API).
 One notice (no updates, templateSha not recorded) or warning (updates available, check skipped) and the section
@@ -37,6 +38,7 @@ param(
     [AllowEmptyString()][string]$TemplatePath,
     [AllowEmptyString()][string]$InstalledTemplatePath,
     [string]$ApiUrl = $(if ($env:GITHUB_API_URL) { $env:GITHUB_API_URL } else { 'https://api.github.com' }),
+    [AllowEmptyString()][string]$GitHubToken = $env:GITHUB_TOKEN,
     [string]$UpdateWorkPath,
     [int]$SummaryLimit = 900KB
 )
@@ -57,6 +59,8 @@ function Test-GitRef {
 # Test-Rulebook writes -Json with [System.IO.File], which resolves a relative path against the process directory.
 $JsonPath = Resolve-ActionPath $JsonPath
 $ctx = New-ActionContext -Title 'Validate'
+# ::add-mask:: covers the log only: the token is replaced in the annotations and the update check summary too.
+Add-Secret -Context $ctx -Value $GitHubToken
 $root = (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
 $workspace = if ([string]::IsNullOrEmpty($WorkspaceRoot)) { $root } else { (Resolve-Path -LiteralPath $WorkspaceRoot).ProviderPath }
 $separator = [System.IO.Path]::DirectorySeparatorChar
@@ -213,8 +217,8 @@ if ($runUpdateCheck) {
         if ($TemplatePath) {
             $template = Get-RulebookTemplate -TemplatePath $TemplatePath -InstalledTemplatePath $InstalledTemplatePath -TemplateUrl $templateUrl
         } else {
-            $template = Get-RulebookTemplate -TemplateUrl $templateUrl -GitHubToken $env:GITHUB_TOKEN -DownloadLatest -InstalledSha ([string](& $value 'templateSha')) -WorkPath $work -ApiUrl $ApiUrl `
-                -RepositoryRoot $root -Repository $env:GITHUB_REPOSITORY -Ref $env:GITHUB_SHA -RepositoryToken $env:GITHUB_TOKEN
+            $template = Get-RulebookTemplate -TemplateUrl $templateUrl -GitHubToken $GitHubToken -DownloadLatest -InstalledSha ([string](& $value 'templateSha')) -WorkPath $work -ApiUrl $ApiUrl `
+                -RepositoryRoot $root -Repository $env:GITHUB_REPOSITORY -Ref $env:GITHUB_SHA -RepositoryToken $GitHubToken
         }
         Write-Host (Get-InstalledTemplateLine -Template $template)
         $plan = Get-RulebookUpdatePlan -RepositoryRoot $root -Template $template -WorkPath $work
@@ -230,7 +234,7 @@ if ($runUpdateCheck) {
     }
     Add-Annotation -Context $ctx -Command $command -Title 'Update check' -Message $message
     $updateSummary = if ($null -ne $updateCheck.Plan) { ConvertTo-UpdateSummary -Plan $updateCheck.Plan -Mode check -Message $message } else { "## Template update check`n`n$message`n`n" }
-    $updateSummary = $updateSummary.Replace("`r`n", "`n")
+    $updateSummary = Hide-Secret -Context $ctx $updateSummary.Replace("`r`n", "`n")
     # Within what the validation summary leaves of the cap: cut at a line boundary, never dropped.
     $budget = $summaryLimit - [System.Text.Encoding]::UTF8.GetByteCount($summaryText)
     $footer = "The update check summary was cut at $limitLabel KiB; the full lists are in the job log."

@@ -11,11 +11,13 @@
     FunctionsToExport    = @(
         'Add-Annotation'
         'Add-Failure'
+        'Add-Secret'
         'ConvertTo-SingleLine'
         'Format-AnnotationText'
         'Format-TableCell'
         'Get-EffectiveDiffBlock'
         'Get-RulebookActionSettings'
+        'Hide-Secret'
         'Limit-SummaryText'
         'New-ActionContext'
         'Resolve-ActionPath'

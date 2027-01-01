@@ -90,6 +90,8 @@ Describe 'actions/CheckForUpdates/action.yaml' {
             $yaml | Should-MatchString "(?m)^        INPUT_$($name): \`$\{\{ inputs\.\w+ \}\}$"
         }
         $yaml | Should-MatchString '(?m)^        GITHUB_TOKEN: \$\{\{ github\.token \}\}$'
+        $run | Should-MatchString '(?m)^          GitHubToken           = \$env:GITHUB_TOKEN$'
+        $run | Should-MatchString '(?m)^        Remove-Item -LiteralPath Env:GITHUB_TOKEN, Env:INPUT_TOKEN -ErrorAction SilentlyContinue$'
         $run | Should-MatchString 'GITHUB_ACTION_PATH'
         $run | Should-MatchString 'exit \$result\.ExitCode'
     }
@@ -363,6 +365,35 @@ Describe 'CheckForUpdates.ps1' {
         [System.Text.Encoding]::UTF8.GetByteCount($run.Summary) | Should-BeLessThanOrEqual $limit
         $run.Summary | Should-MatchString '\n```\n\n_The summary was cut at \d+ KiB; the full lists are in the job log\._\n\z'
         @($run.Summary.Split("`n") | Where-Object { $_ -match '^```' }).Count % 2 | Should-Be 0
+    }
+
+    It 'keeps the token out of the annotations and the summary of a publish failure' {
+        $publish = {
+            param([Parameter(ValueFromRemainingArguments)][object[]]$Ignored)
+            $null = $Ignored
+            $exception = [System.InvalidOperationException]::new('fatal: could not read from https://x-access-token:ghp_secret_value@github.com')
+            $exception.Data['Stage'] = 'push'
+            $exception.Data['FallbackReason'] = 'remote: refused ghp_secret_value'
+            throw $exception
+        }
+        $run = Invoke-Entry @{ RepositoryRoot = $org; TemplatePath = (Join-Path $templates 'v2'); InstalledTemplatePath = (Join-Path $templates 'v1'); Update = $true; Token = 'ghp_secret_value'; DirectCommit = $true; PublishCommand = $publish }
+        $run.Result.Failure | Should-Be 'push'
+        $annotations = @($run.Result.Annotations) -join "`n"
+        $annotations | Should-NotMatchString 'ghp_secret_value'
+        $annotations | Should-MatchString '(?m)^::warning .*\(remote: refused \*\*\*\)$'
+        $annotations | Should-MatchString '(?m)^::error .*x-access-token:\*\*\*@github\.com'
+        # The summary is a file: ::add-mask:: does not reach it.
+        $run.Summary | Should-NotMatchString 'ghp_secret_value'
+        $run.Summary | Should-MatchString 'x-access-token:\*\*\*@github\.com'
+    }
+
+    It 'hides the workflow token and a token the template download exchanged' {
+        Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Update.psd1') -Force
+        # A mock in this scope outlives the -Force import of the entry script (an alias wins over the function).
+        Mock Get-RulebookTemplate { & $OnToken 'ghs_exchanged_value'; throw "refused $GitHubToken and ghs_exchanged_value" }
+        $run = Invoke-Entry @{ RepositoryRoot = $org; GitHubToken = 'ghs_read_value' }
+        $run.Result.Annotations[-1] | Should-Be '::warning title=CheckForUpdates::update check skipped: refused *** and ***'
+        $run.Summary | Should-MatchString '(?m)^update check skipped: refused \*\*\* and \*\*\*$'
     }
 
     It 'masks the write token before any other output' {

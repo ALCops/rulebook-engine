@@ -22,9 +22,9 @@ AfterAll {
 }
 
 Describe 'Rulebook.Action manifest' {
-    It 'exports exactly the twelve helpers' {
+    It 'exports exactly the fourteen helpers' {
         $module = Get-Module Rulebook.Action
-        @($module.ExportedFunctions.Keys | Sort-Object) | Should-BeCollection @('Add-Annotation', 'Add-Failure', 'ConvertTo-SingleLine', 'Format-AnnotationText', 'Format-TableCell', 'Get-EffectiveDiffBlock', 'Get-RulebookActionSettings', 'Limit-SummaryText', 'New-ActionContext', 'Resolve-ActionPath', 'Write-ActionOutput', 'Write-Text')
+        @($module.ExportedFunctions.Keys | Sort-Object) | Should-BeCollection @('Add-Annotation', 'Add-Failure', 'Add-Secret', 'ConvertTo-SingleLine', 'Format-AnnotationText', 'Format-TableCell', 'Get-EffectiveDiffBlock', 'Get-RulebookActionSettings', 'Hide-Secret', 'Limit-SummaryText', 'New-ActionContext', 'Resolve-ActionPath', 'Write-ActionOutput', 'Write-Text')
     }
 
     It 'imports no other engine module' {
@@ -100,6 +100,43 @@ Describe 'Add-Annotation' {
     It 'writes an explicit empty title as an empty title' {
         $lines = Invoke-Annotation @{ Context = $ctx; Title = ''; Command = 'notice'; Message = 'm' }
         $lines | Should-BeCollection @('::notice title=::m')
+    }
+}
+
+Describe 'Add-Secret and Hide-Secret' {
+    BeforeEach {
+        $script:ctx = New-ActionContext -Title 'Publish'
+    }
+
+    It 'replaces every recorded secret, also one pasted with a line end' {
+        Add-Secret -Context $ctx -Value "ghp_secret_value`n"
+        Add-Secret -Context $ctx -Value 'ghs_exchanged'
+        Hide-Secret -Context $ctx -Text "a ghp_secret_value b ghs_exchanged c ghp_secret_value`nd" | Should-Be "a *** b *** c ***`nd"
+    }
+
+    It 'replaces a longer secret before one it contains' {
+        Add-Secret -Context $ctx -Value 'ghp_secret'
+        Add-Secret -Context $ctx -Value 'ghp_secret_value'
+        Hide-Secret -Context $ctx -Text 'ghp_secret_value' | Should-Be '***'
+    }
+
+    It 'replaces a secret of more than one line in text that was put on one line' {
+        Add-Secret -Context $ctx -Value "{`n`"Key`": 1}"
+        Hide-Secret -Context $ctx -Text (ConvertTo-SingleLine "was {`n`"Key`": 1}") | Should-Be 'was ***'
+    }
+
+    It 'records no empty value and none below four characters' {
+        foreach ($value in $null, '', '   ', 'abc', "abc`n") { Add-Secret -Context $ctx -Value $value }
+        Hide-Secret -Context $ctx -Text "abc    def`n" | Should-Be "abc    def`n"
+        Hide-Secret -Context $ctx -Text $null | Should-Be ''
+    }
+
+    It 'keeps a secret out of the annotation line and the collected error message' {
+        Add-Secret -Context $ctx -Value 'ghp_secret_value'
+        $lines = @(Invoke-Annotation @{ Context = $ctx; Message = 'https://x-access-token:ghp_secret_value@github.com' })
+        $lines | Should-BeCollection @('::error title=Publish::https://x-access-token:***@github.com')
+        $ctx.Annotations.ToArray() | Should-BeCollection @($lines)
+        $ctx.ErrorMessages.ToArray() | Should-BeCollection @('https://x-access-token:***@github.com')
     }
 }
 
