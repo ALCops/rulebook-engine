@@ -13,11 +13,12 @@ the site serves them, so they are the same files a manual download gives.
 With -RefreshInclude an existing file keeps everything but its includedRuleSets: the value of that one key is replaced
 by the includedRuleSets of the downloaded skeleton, as the skeleton spells it, and the rest of the file (rules, name,
 description, any other key, their order, the formatting, the line ends and a byte order mark) stays byte for byte. Use
-it after a level change or a new baseUrl. A file that does not exist yet is written as a plain download. A file whose
-include already matches is not written. An existing file that is not valid JSON, whose root is not an object, or whose
-includedRuleSets is not an array of at most one entry stops the run before anything is written: -RefreshInclude
-replaces one include and never guesses which of several to keep. A file without includedRuleSets gets it as its first
-key.
+it after a level change or a new baseUrl. A file that does not exist yet, or holds only an empty object, is written as
+a plain download. A file whose include already has the action and path of the skeleton is not written, however it is
+formatted. A file without includedRuleSets gets it as its first key. An existing file that is not UTF-8 or not valid
+JSON, whose root is not an object, that spells the key in another case, or whose includedRuleSets is not an array of
+at most one entry stops the run before anything is written: -RefreshInclude replaces one include and never guesses
+which of several to keep.
 
 Nothing is written until every download and check has succeeded; the files are then written one by one next to their
 targets (<file>.tmp) and moved into place. The manifest is read and -Level is resolved before any skeleton is
@@ -282,6 +283,8 @@ function Find-JsonMember {
         if ((Get-JsonChar $Text $i) -ne [char]'"') { throw "a key is expected at character $i" }
         $keyEnd = Skip-JsonString $Text $i
         $key = $Text.Substring($i + 1, $keyEnd - $i - 2)
+        # A key spelled with a JSON escape (\u0052) is compared decoded, as the parser sees it.
+        if ($key.Contains('\')) { $key = [string](ConvertFrom-Json -InputObject ('"' + $key + '"')) }
         $i = Skip-JsonSpace $Text $keyEnd
         if ((Get-JsonChar $Text $i) -ne [char]':') { throw "a colon is expected at character $i" }
         $i = Skip-JsonSpace $Text ($i + 1)
@@ -304,14 +307,20 @@ function Find-JsonMember {
 function Get-RefreshedText {
     # The text of an existing file with the value of its includedRuleSets replaced by Include (the value text of the
     # skeleton), in the line ends of the file. A file without the key gets it as its first member, indented as the
-    # member after it; an empty object returns $null, because the plain skeleton is then the same file.
+    # member after it, or as its only member before the comments of an object without keys. An object with nothing but
+    # whitespace returns $null: there is nothing to keep, so the plain skeleton is written.
     param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$Include)
     $member = Find-JsonMember -Text $Text -Name 'includedRuleSets'
     $value = if ($Text.Contains("`r`n")) { $Include -replace '\r?\n', "`r`n" } else { $Include.Replace("`r`n", "`n") }
     if ($member.ValueStart -ge 0) {
         return $Text.Substring(0, $member.ValueStart) + $value + $Text.Substring($member.ValueEnd)
     }
-    if ($member.Count -eq 0) { return $null }
+    if ($member.Count -eq 0) {
+        if ($member.Leading -notmatch '\S') { return $null }
+        $open = $member.First - $member.Leading.Length
+        $separator = if ($member.Leading -match '^\s*?(\r?\n[ \t]*)(?=\S)') { $Matches[1] } else { ' ' }
+        return $Text.Substring(0, $open) + $separator + '"includedRuleSets": ' + $value + $Text.Substring($open)
+    }
     $separator = ' '
     if ($member.Leading -match '(\r?\n[ \t]*)\z') { $separator = $Matches[1] } elseif ($member.Leading -match '^[ \t]+\z') { $separator = $member.Leading }
     return $Text.Substring(0, $member.First) + '"includedRuleSets": ' + $value + ',' + $separator + $Text.Substring($member.First)
@@ -376,7 +385,7 @@ $targets = foreach ($stage in $stages) {
         # The path in the settings: relative to the current folder, which the output asks to be the AL project root.
         Setting  = [System.IO.Path]::GetRelativePath($here, $file).Replace('\', '/')
         Endpoint = $endpoint
-        # -RefreshInclude: the text of the existing file, read and checked before any download.
+        # -RefreshInclude: the text, bytes and include entry of the existing file, read and checked before any download.
         Existing = $null
         # Written (a download), Refreshed (only includedRuleSets replaced) or Unchanged (nothing to write).
         Action   = 'Written'
@@ -386,13 +395,14 @@ $targets = foreach ($stage in $stages) {
 
 # 6. Existing files stop the run before any download, unless -Force overwrites them or -RefreshInclude reads them:
 #    with -RefreshInclude every existing file must be UTF-8 JSON with an object root and at most one include.
-$existing = @($targets | Where-Object { Test-Path -LiteralPath $_.File -PathType Leaf })
+$existing = @($targets | Where-Object { Test-Path -LiteralPath $_.File })
 if ($existing.Count -gt 0 -and -not $Force -and -not $RefreshInclude) {
     throw "These files exist already: $(($existing | ForEach-Object { $_.Display }) -join ', '). Use -RefreshInclude to rewrite only their includedRuleSets and keep your rules, or -Force to overwrite them (your project exceptions in rules would be lost; copy them first)."
 }
 if ($RefreshInclude) {
     foreach ($target in $existing) {
         $refuse = "Nothing was written. $($target.Display) cannot be refreshed"
+        if (Test-Path -LiteralPath $target.File -PathType Container) { throw "${refuse}: it is a folder, not a file." }
         try {
             $bytes = [System.IO.File]::ReadAllBytes($target.File)
             $text = $strictUtf8.GetString($bytes)
@@ -407,17 +417,19 @@ if ($RefreshInclude) {
         if ($parsed -isnot [System.Collections.IDictionary]) { throw "${refuse}: its root is not a JSON object." }
         $misspelled = @($parsed.Keys | Where-Object { $_ -cne 'includedRuleSets' -and [string]::Equals($_, 'includedRuleSets', [System.StringComparison]::OrdinalIgnoreCase) })
         if ($misspelled.Count -gt 0) { throw "${refuse}: it has the key $($misspelled[0]); rename it to includedRuleSets." }
+        $entry = $null
         if ($parsed.Contains('includedRuleSets')) {
             $current = $parsed['includedRuleSets']
             if ($current -isnot [System.Collections.IList]) { throw "${refuse}: its includedRuleSets is not an array." }
             if ($current.Count -gt 1) { throw "${refuse}: it has $($current.Count) entries in includedRuleSets, and -RefreshInclude replaces the one include of a skeleton. Edit the include by hand." }
+            if ($current.Count -eq 1) { $entry = $current[0] }
         }
         try {
             $null = Find-JsonMember -Text $text -Name 'includedRuleSets'
         } catch {
             throw "${refuse}: its JSON is not in a form the script can edit ($($_.Exception.Message))."
         }
-        $target.Existing = [pscustomobject]@{ Text = $text; Bytes = $bytes }
+        $target.Existing = [pscustomobject]@{ Text = $text; Bytes = $bytes; Entry = $entry }
     }
 }
 
@@ -460,7 +472,14 @@ foreach ($target in $targets) {
     }
     $target.Bytes = $response.Bytes
     # -RefreshInclude: the value of includedRuleSets as the skeleton spells it replaces the value in the existing file.
+    # An entry that already has the same action and path, and no other key, stays as the file spells it.
     if ($null -ne $target.Existing) {
+        $entry = $target.Existing.Entry
+        if ($entry -is [System.Collections.IDictionary] -and $entry.Count -eq $includes[0].Count -and $entry['path'] -ceq $include -and $entry['action'] -ceq $includes[0]['action']) {
+            $target.Bytes = $target.Existing.Bytes
+            $target.Action = 'Unchanged'
+            continue
+        }
         $skeletonText = $utf8.GetString($response.Bytes)
         try {
             $member = Find-JsonMember -Text $skeletonText -Name 'includedRuleSets'
@@ -470,7 +489,7 @@ foreach ($target in $targets) {
         $refreshed = Get-RefreshedText -Text $target.Existing.Text -Include $skeletonText.Substring($member.ValueStart, $member.ValueEnd - $member.ValueStart)
         if ($null -eq $refreshed) { continue }
         $target.Bytes = $utf8.GetBytes($refreshed)
-        $target.Action = if ([System.Linq.Enumerable]::SequenceEqual($target.Bytes, $target.Existing.Bytes)) { 'Unchanged' } else { 'Refreshed' }
+        $target.Action = 'Refreshed'
     }
 }
 
@@ -522,6 +541,8 @@ try {
 Write-Host ''
 Write-Host 'Settings paths are relative to the current folder; run the script from the AL project root (the folder with app.json).'
 foreach ($target in $targets) {
+    # No setting for a file that -Confirm skipped and that does not exist.
+    if ($target.Action -ceq 'Skipped' -and -not (Test-Path -LiteralPath $target.File)) { continue }
     switch -CaseSensitive ($target.Stage) {
         'default' { Write-Host "VS Code, .vscode/settings.json: `"al.ruleSetPath`": `"$($target.Setting)`"" }
         'ci' { Write-Host "AL-Go, .AL-Go/settings.json: `"rulesetFile`": `"$($target.Setting)`", `"enableExternalRulesets`": true" }

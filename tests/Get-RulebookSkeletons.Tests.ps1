@@ -413,6 +413,68 @@ Describe 'Get-RulebookSkeletons.ps1' {
             [System.IO.File]::ReadAllText((Join-Path $folder 'vnext.ruleset.json')) | Should-Be $expected
         }
 
+        It 'keeps the comments, the line ends and the byte order mark of an object without keys (<Name>)' -ForEach @(
+            @{ Name = 'on their own line'; Before = "{`r`n  // `"rules`": [ { `"id`": `"AA0137`" } ]`r`n}`r`n"; Head = "{`r`n  "; Tail = "`r`n  // `"rules`": [ { `"id`": `"AA0137`" } ]`r`n}`r`n" }
+            @{ Name = 'after the brace'; Before = "{ /* later */ }"; Head = '{ '; Tail = ' /* later */ }' }
+        ) {
+            $folder = Get-TestFolder
+            $path = Join-Path $folder 'ci.ruleset.json'
+            $null = Write-RawText -Path $path -Text $Before -Bom
+            $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            $run.Result[1].Action | Should-Be 'Refreshed'
+            $expected = [byte[]](0xEF, 0xBB, 0xBF) + $utf8.GetBytes($Head + '"includedRuleSets": ' + (Get-ServedInclude 'strict.ci.ruleset.json') + $Tail)
+            $written = [System.IO.File]::ReadAllBytes($path)
+            Test-SameContent $written $expected | Should-BeTrue
+            (ConvertFrom-Json -InputObject $utf8.GetString($written, 3, $written.Length - 3) -AsHashtable).Count | Should-Be 1
+        }
+
+        It 'does not write a file whose include is right but spread over several lines' {
+            $folder = Get-TestFolder
+            $path = Join-Path $folder 'ci.ruleset.json'
+            $before = Write-RawText -Path $path -Text "{`n  `"includedRuleSets`": [`n    {`n      `"path`": `"$baseUrl/rulesets/strict.ci.ruleset.json`",`n      `"action`": `"Default`"`n    }`n  ]`n}`n"
+            $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            $run.Result[1].Action | Should-Be 'Unchanged'
+            $run.Result[1].Bytes | Should-Be $before.Length
+            Test-SameContent ([System.IO.File]::ReadAllBytes($path)) $before | Should-BeTrue
+        }
+
+        It 'finds the include in a file with <Name>' -ForEach @(
+            @{ Name = 'quotes, brackets and backslashes inside strings'; Key = 'includedRuleSets'; Rules = '[ { "id": "AA0137", "action": "None", "justification": "a \"quoted\" ] } , [ { // no comment C:\\" } ]' }
+            @{ Name = 'a nested key and a value of the same name'; Key = 'includedRuleSets'; Rules = '[ { "id": "includedRuleSets", "includedRuleSets": [ 1, 2 ] } ]' }
+            @{ Name = 'the key spelled with a JSON escape'; Key = 'included\u0052uleSets'; Rules = '[ { "id": "AA0137", "action": "None" } ]' }
+        ) {
+            $folder = Get-TestFolder
+            $path = Join-Path $folder 'ci.ruleset.json'
+            $head = "{`n  `"name`": `"includedRuleSets`",`n  `"rules`": $Rules,`n  `"$Key`": "
+            $null = Write-RawText -Path $path -Text ($head + "[ { `"action`": `"Default`", `"path`": `"https://old.example.com/a].json`" } ]`n}`n")
+            $null = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            [System.IO.File]::ReadAllText($path) | Should-Be ($head + (Get-ServedInclude 'strict.ci.ruleset.json') + "`n}`n")
+        }
+
+        It 'writes a multi-line include of the site in the line ends of the file (<Name>)' -ForEach @(
+            @{ Name = 'LF site, CRLF file'; Site = "`n"; File = "`r`n" }
+            @{ Name = 'CRLF site, LF file'; Site = "`r`n"; File = "`n" }
+        ) {
+            $include = "[`n    { `"action`": `"Default`", `"path`": `"$baseUrl/rulesets/strict.ci.ruleset.json`" }`n  ]"
+            $script:siteResponses["$baseUrl/skeletons/strict.ci.ruleset.json"] = $utf8.GetBytes("{`n  `"name`": `"x`",`n  `"includedRuleSets`": $include`n}`n".Replace("`n", $Site))
+            $folder = Get-TestFolder
+            $path = Join-Path $folder 'ci.ruleset.json'
+            $before = "{`n  `"includedRuleSets`": [],`n  `"rules`": [ { `"id`": `"AA0137`", `"action`": `"None`" } ]`n}`n"
+            $null = Write-RawText -Path $path -Text $before.Replace("`n", $File)
+            $null = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            [System.IO.File]::ReadAllText($path) | Should-Be $before.Replace('[],', "$include,").Replace("`n", $File)
+        }
+
+        It 'refuses a folder in the place of a file before any skeleton request (<Name>)' -ForEach @(
+            @{ Name = 'with -RefreshInclude'; Refresh = $true; Message = '*ci.ruleset.json cannot be refreshed: it is a folder, not a file.' }
+            @{ Name = 'without a switch'; Refresh = $false; Message = 'These files exist already: *ci.ruleset.json.*' }
+        ) {
+            $folder = Get-TestFolder
+            [void](New-Item -ItemType Directory -Path (Join-Path $folder 'ci.ruleset.json') -Force)
+            { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $Refresh } } | Should-Throw -ExceptionMessage $Message
+            Should-Invoke Invoke-WebRequest -Times 0 -Exactly -ParameterFilter { [string]$Uri -like '*/skeletons/*' }
+        }
+
         It 'writes the skeleton over an empty object and replaces an empty include array' {
             $folder = Get-TestFolder
             $null = Write-RawText -Path (Join-Path $folder 'default.ruleset.json') -Text "{ }`n"
