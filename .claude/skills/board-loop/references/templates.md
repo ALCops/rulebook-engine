@@ -9,7 +9,7 @@ Started: <yyyy-mm-ddThh:mm:ssZ>
 Cap: <hours> h, <reviewRounds> review rounds per item
 Repositories: <owner/repo, ...>
 
-[`<hours>` is `--hours` of the command that started the run, otherwise `config.caps.runHours`; every tick reads the window from this line.]
+[`<hours>` is `--hours` of the command that started the run, otherwise `config.caps.runHours`, written with a dot and a leading digit (`0.5`, `12.5`); every tick reads the window from this line.]
 
 ## Items
 
