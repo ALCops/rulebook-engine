@@ -50,7 +50,7 @@ These pairs pull in opposite directions by design and are not resolved by the ma
 | PerTenantExtensionCop | AppSourceCop | Conflict |
 |---|---|---|
 | PTE0001 (object id in 50000..99999) | AS0084 (`idRanges` inside the partner's AppSource range and outside 50000..99999) | Mutually exclusive id ranges. AS0084 is `marketplace` and starts at Recommended; PTE0001 is Error from Essential. |
-| PTE0002 (field id in 50000..99999) | AS0013 (field id inside `idRanges`, outside 50000..99999) | Same conflict on fields; both Error from Essential. |
+| PTE0002 (field id in 50000..99999) | AS0013 (field id inside the app's `idRanges`) | Same conflict on the fields of a table extension. The ranges differ by app type, not by rule: a field inside the `idRanges` of an AppSource app passes AS0013 and fails PTE0002. In a per-tenant app AS0013 reports only a field outside the app's own `idRanges` (from the source: its message names 50000..99999, but the rule does not check that range; AS0084 does). Both Error from Essential. |
 | PTE0009 (`helpBaseUrl`, `supportedLocales` not allowed) | AS0051 (marketplace manifest fields required) | A property one cop forbids, the other expects. |
 | PTE0010 (extension name at most 50 characters) | AS0047 (at most 200) | Different limits; a 60-character name passes AS0047 and fails PTE0010. |
 | PTE0024 (moving tables or fields not allowed) | AS0116 to AS0122, AS0141, AS0142 (validate moves) | One cop forbids what the other validates. |
