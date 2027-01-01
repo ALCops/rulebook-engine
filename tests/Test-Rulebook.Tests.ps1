@@ -3,7 +3,7 @@
 # tests/Rulebook.Validate.Tests.ps1).
 # The cases run on a copy of the committed docs/rulebook/ and not on tests/fixtures/matrix/tiny: V1 pins the 628 ids, so
 # tiny never passes, and only a start that passes proves that the changed entry is what fails. Each case changes one
-# entry of placements.json, rebuilds the copy with Build-Matrix.ps1 as a maintainer would, and expects exactly the
+# entry or twin pair of placements.json, rebuilds the copy with Build-Matrix.ps1 as a maintainer would, and expects exactly the
 # findings of that change. The ids are picked by their properties, so a placement review does not break the suite.
 
 BeforeAll {
@@ -16,8 +16,8 @@ BeforeAll {
     $inventory = Get-Content -Raw -LiteralPath (Join-Path $content 'inventory' 'inventory.json') | ConvertFrom-Json
     $placed = Get-Content -Raw -LiteralPath (Join-Path $content 'inventory' 'placements.json') | ConvertFrom-Json -AsHashtable
     $plain = @($inventory | Where-Object { $_.family -eq 'general' -and @($_.flags).Count -eq 0 })
-    # An enabled rule without a stage entry and an opt-in rule, both without a twin or another flag.
-    $script:enabledId = @($plain | Where-Object { $_.enabled -and $_.default -eq 'Warning' -and -not $placed[$_.id].Contains('stages') })[0].id
+    # An enabled rule without a stage entry or a decision record of its own (so V8 stays out of it) and an opt-in rule, both without a twin or another flag.
+    $script:enabledId = @($plain | Where-Object { $_.enabled -and $_.default -eq 'Warning' -and -not $placed[$_.id].Contains('stages') -and -not $placed[$_.id].Contains('dr') })[0].id
     $script:optInId = @($plain | Where-Object { -not $_.enabled })[0].id
     # A twin pair that is on at Essential, so None there is a difference and the ladder stays monotonic.
     $twins = Get-Content -Raw -LiteralPath (Join-Path $content 'matrix' 'twins.json') | ConvertFrom-Json
@@ -113,6 +113,23 @@ Describe 'V6 twins share one placement' {
         $root = New-ContentCase { $args[0][$twin.pte]['justification'] = 'Another sentence.' }
         Assert-Finding -Root $root -Expected "V6  twins $($twin.pte) and $($twin.appsource) differ in Justification; both sides share one sentence"
     }
+
+    It 'fails on twins with different stage entries' {
+        $root = New-ContentCase {
+            $args[0][$twin.appsource].Remove('stages')
+            $args[0][$twin.pte]['stages'] = [ordered]@{
+                ci    = [ordered]@{ action = 'Info'; justification = 'A sentence for CI.' }
+                vnext = [ordered]@{ action = 'Warning'; justification = 'A sentence for vNext.' }
+            }
+        }
+        $pair = "V6  twins $($twin.pte) and $($twin.appsource) differ in"
+        Assert-Finding -Root $root -Expected @(
+            "$pair CI (Info / =); both sides share one ladder and one pair of stage columns"
+            "$pair vNext (Warning / =); both sides share one ladder and one pair of stage columns"
+            "$pair CIJustification; both sides share one sentence"
+            "$pair vNextJustification; both sides share one sentence"
+        )
+    }
 }
 
 Describe 'V9 justifications are well-formed' {
@@ -131,15 +148,18 @@ Describe 'V15 every id is placed' {
     It 'fails on an entry whose <Name> disagrees with its matrix row' -ForEach @(
         @{ Name = 'ladder'; Change = { $args[0]['ladder'] = 'Hidden/Hidden/Hidden/Hidden' }; Expected = @('ladder in the matrix differs from placements.json') }
         @{ Name = 'justification'; Change = { $args[0]['justification'] = 'Another sentence.' }; Expected = @('justification in the matrix differs from placements.json') }
-        @{ Name = 'decision record'; Change = { $args[0]['dr'] = 'DR-999' }; Expected = @('basis {Basis}, placements.json gives DR-999') }
+        @{ Name = 'decision record'; Change = { $args[0]['dr'] = 'DR-999' }; Expected = @('basis DR-022, placements.json gives DR-999') }
         @{ Name = 'CI stage'
             Change = { $args[0]['stages'] = [ordered]@{ ci = [ordered]@{ action = 'Hidden'; justification = 'Another sentence.' } } }
             Expected = @('CI column =, placements.json gives Hidden', 'CIJustification differs from placements.json')
         }
+        @{ Name = 'vNext stage'
+            Change = { $args[0]['stages'] = [ordered]@{ vnext = [ordered]@{ action = 'Hidden'; justification = 'Another sentence.' } } }
+            Expected = @('vNext column =, placements.json gives Hidden', 'vNextJustification differs from placements.json')
+        }
     ) {
         # The entry changes after the build: the edit a maintainer forgot to rebuild.
-        $basis = if ($placed[$enabledId].Contains('dr')) { $placed[$enabledId]['dr'] } else { 'DR-022' }
         $root = New-ContentCase -NoBuild { & $Change $args[0][$enabledId] }
-        Assert-Finding -Root $root -Expected @($Expected | ForEach-Object { "V15  $enabledId " + $_.Replace('{Basis}', $basis) })
+        Assert-Finding -Root $root -Expected @($Expected | ForEach-Object { "V15  $enabledId $_" })
     }
 }

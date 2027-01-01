@@ -1,6 +1,6 @@
 # Suite for tools/rulebook/Build-Matrix.ps1 (#156): the validation of inventory/placements.json refuses each case it
 # was written for. Every case is a copy of tests/fixtures/matrix/tiny with a valid placements.json for its six ids, one
-# thing changed in it, and the script run in-process (&). A refused file must leave no output behind.
+# thing changed in it, and the script run in-process (&). A refusal writes and changes no file.
 
 BeforeAll {
     $script:repoRoot = Split-Path -Parent $PSScriptRoot
@@ -38,6 +38,22 @@ BeforeAll {
         Write-FixtureText -Path (Join-Path $root 'inventory' 'placements.json') -Text ($Placements | ConvertTo-Json -Depth 6)
         return $root
     }
+
+    function Get-FileState {
+        # '<relative path> <SHA-256>' of every file under Root, to compare the folder before and after a run.
+        param([Parameter(Mandatory)][string]$Root)
+        return @(Get-ChildItem -LiteralPath $Root -Recurse -File | Sort-Object FullName | ForEach-Object {
+                '{0} {1}' -f [System.IO.Path]::GetRelativePath($Root, $_.FullName).Replace('\', '/'), (Get-FileHash -LiteralPath $_.FullName).Hash
+            })
+    }
+
+    function Assert-Refusal {
+        # The script throws Message and neither writes nor changes a file under Root.
+        param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Message)
+        $before = Get-FileState -Root $Root
+        { & $entry -RulebookDir $Root 6>$null } | Should-Throw -ExceptionMessage $Message
+        Get-FileState -Root $Root | Should-BeCollection $before
+    }
 }
 
 AfterAll {
@@ -59,6 +75,21 @@ Describe 'Build-Matrix.ps1 placements.json' {
             'AS0061 Error/Error/Error/Error = = DR-022'
             'AS0084 None/Error/Error/Error = = DR-022'
         )
+        $texts = @($matrix | ForEach-Object { '{0} {1} | {2} | {3}' -f $_.id, $_.Justification, $_.CIJustification, $_.vNextJustification })
+        $texts | Should-BeCollection @(
+            "AL0200 $('A = B '.PadRight(200, 'x')) | = | ="
+            'AL0432 The field goes away in a later release. | The replacement may not have shipped yet. | The removal is near.'
+            'AL0603 Advice. | = | ='
+            'PTE0003 Blocks the deployment. | = | ='
+            'AS0061 Blocks the deployment. | = | ='
+            'AS0084 Blocks the submission. | = | ='
+        )
+    }
+
+    It 'refuses a file that is not an object' {
+        $root = New-PlacementCase -Placements (Get-ValidPlacement)
+        Write-FixtureText -Path (Join-Path $root 'inventory' 'placements.json') -Text '[]'
+        Assert-Refusal -Root $root -Message 'placements.json must be an object keyed by id'
     }
 
     It 'refuses <Name>' -ForEach @(
@@ -69,6 +100,30 @@ Describe 'Build-Matrix.ps1 placements.json' {
         @{ Name = 'keys out of inventory order'
             Mutate = { $first = $args[0]['AL0200']; $args[0].Remove('AL0200'); $args[0].Insert(1, 'AL0200', $first) }
             Message = 'placements.json: AL0200 is out of inventory order (after AL0432)'
+        }
+        @{ Name = 'an entry that is not an object'
+            Mutate = { $args[0]['AL0200'] = 'None/Warning/Warning/Warning' }
+            Message = 'placements.json: the entry of AL0200 is not an object'
+        }
+        @{ Name = 'stages that are not an object'
+            Mutate = { $args[0]['AL0432']['stages'] = 'ci' }
+            Message = 'placements.json: the stages of AL0432 are not an object'
+        }
+        @{ Name = 'a stage that is not an object'
+            Mutate = { $args[0]['AL0432']['stages']['ci'] = 'Info' }
+            Message = 'placements.json: stage ci of AL0432 is not an object'
+        }
+        @{ Name = 'a decision record that is not DR-nnn'
+            Mutate = { $args[0]['AL0432']['dr'] = 'DR-16' }
+            Message = "placements.json: AL0432 has dr 'DR-16'; expected DR-nnn"
+        }
+        @{ Name = 'an empty justification'
+            Mutate = { $args[0]['AL0200']['justification'] = '' }
+            Message = 'placements.json: the justification of AL0200 must be 1 to 200 characters without a pipe or a line break'
+        }
+        @{ Name = 'a justification that is not a string'
+            Mutate = { $args[0]['AL0200']['justification'] = 12 }
+            Message = 'placements.json: the justification of AL0200 must be 1 to 200 characters without a pipe or a line break'
         }
         @{ Name = 'an extra key on an entry'
             Mutate = { $args[0]['AL0200']['note'] = 'x' }
@@ -121,10 +176,7 @@ Describe 'Build-Matrix.ps1 placements.json' {
     ) {
         $placements = Get-ValidPlacement
         & $Mutate $placements
-        $root = New-PlacementCase -Placements $placements
-        { & $entry -RulebookDir $root 6>$null } | Should-Throw -ExceptionMessage $Message
-        Test-Path -LiteralPath (Join-Path $root '02-placement-algorithm.md') | Should-BeFalse
-        Test-Path -LiteralPath (Join-Path $root 'matrix' 'AL.md') | Should-BeFalse
+        Assert-Refusal -Root (New-PlacementCase -Placements $placements) -Message $Message
     }
 
     It 'ends with exit code 1 on the command line' {
