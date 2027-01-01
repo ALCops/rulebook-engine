@@ -1152,6 +1152,81 @@ Describe 'ConvertFrom-RulebookIssueBody' {
         $parsed.Note | Should-Be 'Kept'
     }
 
+    It 'keeps a ### heading that is no form label inside the Note' {
+        $parsed = ConvertFrom-RulebookIssueBody -Body "### Changes`n`n``````json`n{}`n```````n`n### Note`n`nShort.`n`n### Why this change`n`nLong.`n`n### note`n`nEnd."
+        @($parsed.Errors) | Should-BeCollection @()
+        $parsed.ChangesText | Should-Be '{}'
+        $parsed.Note | Should-Be "Short.`n`n### Why this change`n`nLong.`n`n### note`n`nEnd."
+    }
+
+    It 'does not split at a form label inside a closed fence: <Name>' -ForEach @(
+        @{ Name = 'backticks'; Open = '```'; Inner = '### Changes'; Close = '```' }
+        @{ Name = 'tildes around a backtick line'; Open = '~~~ md'; Inner = "``````json`n### Changes"; Close = '~~~' }
+        @{ Name = 'a longer fence around a shorter one'; Open = '````md'; Inner = "```````n### Changes`n``````"; Close = '`````' }
+    ) {
+        $note = "Before.`n`n$Open`n$Inner`n{`"wrong`":1}`n$Close`n`nAfter."
+        $parsed = ConvertFrom-RulebookIssueBody -Body "### Note`n`n$note`n`n### Changes`n`n``````json`n{`"right`":1}`n```````n"
+        @($parsed.Errors) | Should-BeCollection @()
+        $parsed.ChangesText | Should-Be '{"right":1}'
+        $parsed.Note | Should-Be $note
+    }
+
+    It 'ignores a fenced ### Changes above the first section' {
+        $parsed = ConvertFrom-RulebookIssueBody -Body "``````md`n### Changes`n{`"wrong`":1}`n```````n`n### Changes`n`n{`"right`":1}"
+        $parsed.ChangesText | Should-Be '{"right":1}'
+    }
+
+    It 'still sees a closed fence after an unclosed one' {
+        $note = "``````md`n### Changes`n```````n`nAfter."
+        $parsed = ConvertFrom-RulebookIssueBody -Body "### Changes`n`n~~~json`n{}`n`n### Note`n`n$note"
+        $parsed.ChangesText | Should-Be '{}'
+        $parsed.Note | Should-Be $note
+    }
+
+    It 'ends the Changes section at a heading that is no form label: <Name>' -ForEach @(
+        @{ Name = '_No response_'; Field = "_No response_`n`n" }
+        @{ Name = 'nothing'; Field = '' }
+    ) {
+        $parsed = ConvertFrom-RulebookIssueBody -Body "### Changes`n`n$Field### Example`n`n``````json`n{`"example`":1}`n```````n`n### Other`n`n### Note`n`nKept"
+        $parsed.Errors | Should-BeCollection @('The Changes field is empty.')
+        $parsed.ChangesText | Should-Be ''
+        $parsed.Note | Should-Be 'Kept'
+    }
+
+    It 'ends an unfenced change set at a heading that is no form label' {
+        (ConvertFrom-RulebookIssueBody -Body "### Changes`n`n{}`n`n### Example`n`nx").ChangesText | Should-Be '{}'
+    }
+
+    It 'pairs a stray fence above ### Changes with the end of the json block, as CommonMark does' {
+        $parsed = ConvertFrom-RulebookIssueBody -Body "```````n### Changes`n`n``````json`n{}`n```````n`n### Note`n`nKept"
+        $parsed.Errors.Count | Should-Be 1
+        $parsed.Errors[0] | Should-MatchString 'has no "### Changes" section'
+        $parsed.Note | Should-Be 'Kept'
+    }
+
+    It 'reads a body of 65536 characters with many fences in linear time: <Name>' -ForEach @(
+        @{ Name = 'unclosed, one length'; Fences = "``````a`n" * 13000 }
+        @{ Name = 'unclosed, ever shorter'; Fences = -join (250..3 | ForEach-Object { ('`' * $_) + "a`n" }) }
+        @{ Name = 'unclosed, ever shorter, above shorter closing fences'; Fences = (-join (250..4 | ForEach-Object { ('`' * $_) + "a`n" })) + ("```````n" * 8000) }
+        @{ Name = 'closed'; Fences = "``````a`n```````n" * 7000 }
+    ) {
+        $body = "### Changes`n`n{}`n`n### Note`n`n" + $Fences
+        $body += "`n" * [Math]::Max(0, 65533 - $body.Length) + 'end'
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        $parsed = ConvertFrom-RulebookIssueBody -Body $body
+        $watch.Stop()
+        $watch.Elapsed.TotalSeconds | Should-BeLessThan 10
+        $parsed.ChangesText | Should-Be '{}'
+        $parsed.Note | Should-MatchString 'end\z'
+    }
+
+    It 'knows exactly the field labels of the issue form in template/' {
+        $form = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..' 'template' '.github' 'ISSUE_TEMPLATE' 'rulebook-change.yml'), $utf8)
+        $labels = @([regex]::Matches($form, '(?m)^      label: (.+?)\r?$') | ForEach-Object { $_.Groups[1].Value })
+        $known = InModuleScope Rulebook.Edit { $script:IssueFormLabels }
+        @($known) | Should-BeCollection $labels
+    }
+
     It 'reports a body without a Changes section: <Name>' -ForEach @(
         @{ Name = 'issues/no-changes-section.md'; File = 'no-changes-section.md' }
         @{ Name = 'an empty body'; File = $null; Body = '' }
