@@ -207,25 +207,32 @@ function ConvertFrom-JsonElement {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Text.Json.JsonElement]$Element)
+    # Strings are most of a rulebook file, so both loops read them in place: a function call per value made the
+    # template catalog take 100 ms instead of 20.
+    $string = [System.Text.Json.JsonValueKind]::String
     switch ($Element.ValueKind) {
-        'Object' {
+        ([System.Text.Json.JsonValueKind]::Object) {
             $map = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
-            foreach ($property in $Element.EnumerateObject()) { $map[$property.Name] = ConvertFrom-JsonElement $property.Value }
+            foreach ($property in $Element.EnumerateObject()) {
+                $value = $property.Value
+                $map[$property.Name] = if ($value.ValueKind -eq $string) { $value.GetString() } else { ConvertFrom-JsonElement $value }
+            }
             return , $map
         }
-        'Array' {
+        ([System.Text.Json.JsonValueKind]::Array) {
             $list = [System.Collections.Generic.List[object]]::new()
-            foreach ($item in $Element.EnumerateArray()) { $list.Add((ConvertFrom-JsonElement $item)) }
+            foreach ($item in $Element.EnumerateArray()) {
+                if ($item.ValueKind -eq $string) { $list.Add($item.GetString()) } else { $list.Add((ConvertFrom-JsonElement $item)) }
+            }
             return , $list.ToArray()
         }
-        'String' { return $Element.GetString() }
-        'Number' { return $Element.GetDouble() }
-        'True' { return $true }
-        'False' { return $false }
+        $string { return $Element.GetString() }
+        ([System.Text.Json.JsonValueKind]::Number) { return $Element.GetDouble() }
+        ([System.Text.Json.JsonValueKind]::True) { return $true }
+        ([System.Text.Json.JsonValueKind]::False) { return $false }
         default { return $null }
     }
 }
-
 function ConvertFrom-RulebookJsonText {
     <#
     .SYNOPSIS
