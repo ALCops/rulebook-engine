@@ -117,19 +117,19 @@ The line numbers are those of the WP12 testing-docs pull request on its Linux CI
 | File | Lines | Missed | Reason |
 |---|---|---|---|
 | `actions/ChangeRule/ChangeRule.ps1` | 41 | 1 | A param-block default (`GITHUB_API_URL`); the profiler tracer does not record default expressions. |
-| `actions/ChangeRule/ChangeRule.ps1` | 127-128 | 2 | Defensive: the settings schema check of the plan rejects the name first (the ChangeRule suite proves that order). |
-| `actions/ChangeRule/ChangeRule.ps1` | 202 | 1 | The job summary file cannot be written (a runner fault); not reproducible in-process. |
+| `actions/ChangeRule/ChangeRule.ps1` | 121-122 | 2 | (#120 numbering.) Defensive: the settings schema check of the plan rejects the name first (the ChangeRule suite proves that order). |
+| `actions/ChangeRule/ChangeRule.ps1` | 196 | 1 | (#120 numbering.) The job summary file cannot be written (a runner fault); not reproducible in-process. |
 | `actions/ApplyChangeSet/ApplyChangeSet.ps1` | 76 | 1 | (WP15 follow-up numbering, a Linux run of the ApplyChangeSet suite.) A param-block default (`GITHUB_API_URL`); the profiler tracer does not record default expressions. |
-| `actions/ApplyChangeSet/ApplyChangeSet.ps1` | 492-493 | 2 | (WP15 follow-up numbering.) Defensive: an invalid `ghTokenWorkflowSecretName` fails the settings schema (C5) in the candidate first, as for Change Rule (the ApplyChangeSet suite proves that order). |
-| `actions/ApplyChangeSet/ApplyChangeSet.ps1` | 625 | 1 | (WP15 follow-up numbering.) The job summary cannot be rendered; not reproducible in-process. |
+| `actions/ApplyChangeSet/ApplyChangeSet.ps1` | 483-484 | 2 | (#120 numbering.) Defensive: an invalid `ghTokenWorkflowSecretName` fails the settings schema (C5) in the candidate first, as for Change Rule (the ApplyChangeSet suite proves that order). |
+| `actions/ApplyChangeSet/ApplyChangeSet.ps1` | 616 | 1 | (#120 numbering.) The job summary cannot be rendered; not reproducible in-process. |
 | `actions/CheckForUpdates/CheckForUpdates.ps1` | 40 | 1 | A param-block default (`GITHUB_API_URL`); the profiler tracer does not record default expressions. |
-| `actions/CheckForUpdates/CheckForUpdates.ps1` | 246 | 1 | The job summary file cannot be written (a runner fault); not reproducible in-process. |
+| `actions/CheckForUpdates/CheckForUpdates.ps1` | 241 | 1 | (#120 numbering.) The job summary file cannot be written (a runner fault); not reproducible in-process. |
 | `actions/Publish/Publish.ps1` | 40 | 1 | A param-block default (`GITHUB_API_URL`); the profiler tracer does not record default expressions. |
 | `actions/Publish/Publish.ps1` | 82 | 1 | Settings that are not JSON in the Install phase; the step then skips, and the stage step reports the file. |
 | `actions/Publish/Publish.ps1` | 149-151 | 3 | Pages preflight of a real deploy (`-Deploy`); the module function is tested, the action branch runs in the live publish runs only. |
 | `actions/Publish/Publish.ps1` | 256-259 | 4 | Reachability reasons of a deployed site; `Test-PublishedEndpoint` is tested in the Publish suite, the action wording only in live runs. |
 | `actions/ScanDiagnostics/ScanDiagnostics.ps1` | 36 | 1 | A param-block default (`GITHUB_API_URL`); the profiler tracer does not record default expressions. |
-| `actions/ScanDiagnostics/ScanDiagnostics.ps1` | 218 | 1 | The job summary file cannot be written (a runner fault); not reproducible in-process. |
+| `actions/ScanDiagnostics/ScanDiagnostics.ps1` | 210 | 1 | (#120 numbering.) The job summary file cannot be written (a runner fault); not reproducible in-process. |
 | `actions/Validate/Validate.ps1` | 39 | 1 | A param-block default (`GITHUB_API_URL`); the profiler tracer does not record default expressions. |
 | `actions/Validate/Validate.ps1` | 78, 123 | 2 | Verbose note when an optional file is unreadable; the check goes on without it. |
 | `actions/Validate/Validate.ps1` | 114, 136-142 | 8 | Event-derived refs and their fetches (`pull_request` base, `push` before-sha) need the GitHub checkout and its remote; the `validate-action` job runs the pull request path. |

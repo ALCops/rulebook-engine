@@ -75,28 +75,18 @@ $publish = $null
 $result = $null
 $summaryMessage = $null
 $failed = $false
-$secretName = 'GHTOKENWORKFLOW'
 
 try {
     # 1. Settings and the secret name.
     $root = (Resolve-Path -LiteralPath $RepositoryRoot -ErrorAction Stop).ProviderPath
     $workspace = if ([string]::IsNullOrEmpty($WorkspaceRoot)) { $root } else { (Resolve-Path -LiteralPath $WorkspaceRoot -ErrorAction Stop).ProviderPath }
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $settingsFile = Join-Path $root '.github' 'Rulebook-Settings.json'
-    if (-not (Test-Path -LiteralPath $settingsFile -PathType Leaf)) { throw "Settings missing: .github/Rulebook-Settings.json in $root" }
-    try {
-        $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-    } catch {
-        throw "Invalid JSON in .github/Rulebook-Settings.json: $($_.Exception.Message)"
-    }
-    $setting = { param([string[]]$Path) $value = $settings; foreach ($key in $Path) { if ($value -isnot [System.Collections.IDictionary] -or -not $value.Contains($key)) { return $null }; $value = $value[$key] }; return $value }
-    $name = [string](& $setting 'ghTokenWorkflowSecretName')
-    $nameValid = $name -cmatch '^[A-Za-z_][A-Za-z0-9_]*$' -and $name -inotmatch '^GITHUB_'
-    if (-not [string]::IsNullOrEmpty($name) -and $nameValid) { $secretName = $name }
+    $settings = Get-RulebookActionSettings -RepositoryRoot $root -Required
+    $secretName = $settings.SecretName
 
     # 2. The quarantine policy, before any request (D14: no default).
     try {
-        $null = Get-QuarantinePolicy -Settings $settings
+        $null = Get-QuarantinePolicy -Settings $settings.Settings
     } catch {
         Add-Failure -Context $ctx -Kind 'policy'
         throw
@@ -105,9 +95,9 @@ try {
     # 3. The write token, unless this is a dry run.
     $access = $null
     if (-not $DryRun) {
-        if (-not [string]::IsNullOrEmpty($name) -and -not $nameValid) {
+        if ($null -ne $settings.SecretNameError) {
             Add-Failure -Context $ctx -Kind 'token'
-            throw "ghTokenWorkflowSecretName '$name' in .github/Rulebook-Settings.json is not a valid secret name (letters, digits and underscores, not starting with a digit or GITHUB_). Read $docsUrl"
+            throw "$($settings.SecretNameError) Read $docsUrl"
         }
         if ([string]::IsNullOrWhiteSpace($Token)) {
             Add-Failure -Context $ctx -Kind 'token'
@@ -164,11 +154,10 @@ try {
     } else {
         # 8. Publish.
         if (-not $plan.HeadSha) { Add-Annotation -Context $ctx -Command warning -Message 'base-move guard inactive: the checkout HEAD could not be read' }
-        $labels = [string[]]@(& $setting 'commitOptions', 'pullRequestLabels' | Where-Object { $_ -is [string] -and $_ -ne '' })
         try {
             $publishParameters = @{
                 Plan = $plan; RepositoryRoot = $root; Repository = $Repository; RemoteUrl = $RemoteUrl; Token = $access.Token; BaseBranch = $BaseBranch
-                DirectCommit = [bool]$DirectCommit; Actor = $Actor; Labels = $labels; WorkPath = (Join-Path $WorkPath 'publish'); ApiUrl = $ApiUrl
+                DirectCommit = [bool]$DirectCommit; Actor = $Actor; Labels = $settings.Labels; WorkPath = (Join-Path $WorkPath 'publish'); ApiUrl = $ApiUrl
             }
             $publish = if ($null -ne $PublishCommand) { & $PublishCommand @publishParameters } else { Publish-RulebookScan @publishParameters }
         } catch {

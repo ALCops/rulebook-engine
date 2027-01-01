@@ -1,9 +1,10 @@
 #requires -Version 7.4
 # Rulebook.Action: the helpers the entry scripts under actions/ share (#58). Workflow command escaping and the
 # annotation lines, the run context (annotations, error messages, the first failure kind), the job summary and
-# GITHUB_OUTPUT writers, path resolution against the PowerShell location, and the Markdown helpers for summaries and
-# pull request bodies (Format-TableCell, ConvertTo-SingleLine, Get-EffectiveDiffBlock, Limit-SummaryText). A leaf
-# module: it imports no other engine module, so every module and entry script can import it.
+# GITHUB_OUTPUT writers, path resolution against the PowerShell location, the settings reader with the secret name check
+# (Get-RulebookActionSettings, #120), and the Markdown helpers for summaries and pull request bodies (Format-TableCell,
+# ConvertTo-SingleLine, Get-EffectiveDiffBlock, Limit-SummaryText). A leaf module: it imports no other engine module, so
+# every module and entry script can import it.
 
 Set-StrictMode -Version 3.0
 
@@ -155,6 +156,82 @@ function Write-ActionOutput {
     Write-Text -Path $Path -Text $text.ToString()
 }
 
+function Get-SettingValue {
+    <#
+    .SYNOPSIS
+    The value at -Path in the parsed settings; $null when a key on the way is missing or not an object.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object]$Settings, [Parameter(Mandatory)][string[]]$Path)
+    $value = $Settings
+    foreach ($key in $Path) {
+        if ($value -isnot [System.Collections.IDictionary] -or -not $value.Contains($key)) { return $null }
+        $value = $value[$key]
+    }
+    return $value
+}
+
+function Get-RulebookActionSettings {
+    <#
+    .SYNOPSIS
+    The settings an entry script needs, read from .github/Rulebook-Settings.json under -RepositoryRoot.
+    .DESCRIPTION
+    Returns { Settings, SecretName, SecretNameReason, SecretNameError, Labels, CreatePullRequest, TemplateUrl,
+    TemplateSha }:
+    - Settings: the parsed file (hashtables); $null when it is missing or not JSON.
+    - SecretName: ghTokenWorkflowSecretName, or GHTOKENWORKFLOW when the setting is absent, empty or invalid.
+    - SecretNameReason and SecretNameError: $null, or for an invalid name the finding in short and the same with the
+      naming rule. The caller decides when that is a failure, and appends its docs link.
+    - Labels: the non-empty strings of commitOptions.pullRequestLabels.
+    - CreatePullRequest: commitOptions.createPullRequest, $true when absent, read as the "Read the settings" step of
+      the shipped workflows reads it.
+    - TemplateUrl and TemplateSha: as text, '' when absent.
+    With -Required a missing file or invalid JSON throws; without it the defaults come back, because Validate reports
+    the file. Only the name of the secret is read, never its value.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'Settings is the name of the file it reads')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][string]$RepositoryRoot, [switch]$Required)
+    $settingsFile = Join-Path $RepositoryRoot '.github' 'Rulebook-Settings.json'
+    $settings = $null
+    if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
+        try {
+            $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        } catch {
+            if ($Required) { throw "Invalid JSON in .github/Rulebook-Settings.json: $($_.Exception.Message)" }
+            $settings = $null
+        }
+    } elseif ($Required) {
+        throw "Settings missing: .github/Rulebook-Settings.json in $RepositoryRoot"
+    }
+
+    $secretName = 'GHTOKENWORKFLOW'
+    $reason = $null
+    $name = [string](Get-SettingValue -Settings $settings -Path 'ghTokenWorkflowSecretName')
+    if (-not [string]::IsNullOrEmpty($name)) {
+        if ($name -cmatch '^[A-Za-z_][A-Za-z0-9_]*$' -and $name -inotmatch '^GITHUB_') {
+            $secretName = $name
+        } else {
+            $reason = "ghTokenWorkflowSecretName '$name' in .github/Rulebook-Settings.json is not a valid secret name"
+        }
+    }
+    $options = Get-SettingValue -Settings $settings -Path 'commitOptions'
+    $createPullRequest = $true
+    if ($options -is [System.Collections.IDictionary] -and $options.Contains('createPullRequest')) { $createPullRequest = [bool]$options['createPullRequest'] }
+
+    return [pscustomobject]@{
+        Settings          = $settings
+        SecretName        = $secretName
+        SecretNameReason  = $reason
+        SecretNameError   = if ($null -ne $reason) { "$reason (letters, digits and underscores, not starting with a digit or GITHUB_)." } else { $null }
+        Labels            = [string[]]@(Get-SettingValue -Settings $settings -Path 'commitOptions', 'pullRequestLabels' | Where-Object { $_ -is [string] -and $_ -ne '' })
+        CreatePullRequest = $createPullRequest
+        TemplateUrl       = [string](Get-SettingValue -Settings $settings -Path 'templateUrl')
+        TemplateSha       = [string](Get-SettingValue -Settings $settings -Path 'templateSha')
+    }
+}
+
 function Get-EffectiveDiffBlock {
     <#
     .SYNOPSIS
@@ -247,6 +324,7 @@ Export-ModuleMember -Function @(
     'Format-AnnotationText'
     'Format-TableCell'
     'Get-EffectiveDiffBlock'
+    'Get-RulebookActionSettings'
     'Limit-SummaryText'
     'New-ActionContext'
     'Resolve-ActionPath'

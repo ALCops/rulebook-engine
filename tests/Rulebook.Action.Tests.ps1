@@ -22,9 +22,9 @@ AfterAll {
 }
 
 Describe 'Rulebook.Action manifest' {
-    It 'exports exactly the eleven helpers' {
+    It 'exports exactly the twelve helpers' {
         $module = Get-Module Rulebook.Action
-        @($module.ExportedFunctions.Keys | Sort-Object) | Should-BeCollection @('Add-Annotation', 'Add-Failure', 'ConvertTo-SingleLine', 'Format-AnnotationText', 'Format-TableCell', 'Get-EffectiveDiffBlock', 'Limit-SummaryText', 'New-ActionContext', 'Resolve-ActionPath', 'Write-ActionOutput', 'Write-Text')
+        @($module.ExportedFunctions.Keys | Sort-Object) | Should-BeCollection @('Add-Annotation', 'Add-Failure', 'ConvertTo-SingleLine', 'Format-AnnotationText', 'Format-TableCell', 'Get-EffectiveDiffBlock', 'Get-RulebookActionSettings', 'Limit-SummaryText', 'New-ActionContext', 'Resolve-ActionPath', 'Write-ActionOutput', 'Write-Text')
     }
 
     It 'imports no other engine module' {
@@ -192,6 +192,66 @@ Describe 'Write-ActionOutput' {
         $path = Get-TestFile
         Write-ActionOutput -Path $path -Outputs ([ordered]@{})
         Test-Path -LiteralPath $path | Should-BeFalse
+    }
+}
+
+Describe 'Get-RulebookActionSettings' {
+    BeforeAll {
+        function Get-SettingsRoot {
+            # A repository root with -Text as its settings file; without -Text the file is missing.
+            param([string]$Text)
+            $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
+            $null = New-Item -ItemType Directory -Path (Join-Path $root '.github') -Force
+            if ($PSBoundParameters.ContainsKey('Text')) { [System.IO.File]::WriteAllText((Join-Path $root '.github' 'Rulebook-Settings.json'), $Text, $utf8) }
+            return $root
+        }
+    }
+
+    It 'reads the secret name, the labels, createPullRequest and the template fields' {
+        $root = Get-SettingsRoot '{ "templateUrl": "https://github.com/ALCops/rulebook@main", "templateSha": "abc", "ghTokenWorkflowSecretName": "_Rulebook_Token1", "commitOptions": { "createPullRequest": false, "pullRequestLabels": ["rulebook", "", 3, "automated"] } }'
+        $read = Get-RulebookActionSettings -RepositoryRoot $root
+        $read.SecretName | Should-Be '_Rulebook_Token1'
+        $read.SecretNameReason | Should-BeNull
+        $read.SecretNameError | Should-BeNull
+        $read.Labels | Should-BeCollection @('rulebook', 'automated')
+        $read.CreatePullRequest | Should-BeFalse
+        $read.TemplateUrl | Should-Be 'https://github.com/ALCops/rulebook@main'
+        $read.TemplateSha | Should-Be 'abc'
+        $read.Settings['commitOptions']['createPullRequest'] | Should-BeFalse
+    }
+
+    It 'refuses the secret name <Name>, keeps the default and gives the reason' -ForEach @(
+        @{ Name = 'GITHUB_TOKEN' }, @{ Name = 'github_token' }, @{ Name = '1TOKEN' }, @{ Name = 'MY-TOKEN' }, @{ Name = 'MY TOKEN' }
+    ) {
+        $read = Get-RulebookActionSettings -RepositoryRoot (Get-SettingsRoot "{ `"ghTokenWorkflowSecretName`": `"$Name`" }")
+        $read.SecretName | Should-Be 'GHTOKENWORKFLOW'
+        $read.SecretNameReason | Should-Be "ghTokenWorkflowSecretName '$Name' in .github/Rulebook-Settings.json is not a valid secret name"
+        $read.SecretNameError | Should-Be "ghTokenWorkflowSecretName '$Name' in .github/Rulebook-Settings.json is not a valid secret name (letters, digits and underscores, not starting with a digit or GITHUB_)."
+    }
+
+    It 'gives the defaults for <Case>' -ForEach @(
+        @{ Case = 'an empty object'; Text = '{}' }
+        @{ Case = 'empty values'; Text = '{ "ghTokenWorkflowSecretName": "", "commitOptions": { "pullRequestLabels": [] } }' }
+        @{ Case = 'commitOptions that is not an object'; Text = '{ "commitOptions": "x" }' }
+        @{ Case = 'a file that is not an object'; Text = '[1, 2]' }
+        @{ Case = 'invalid JSON'; Text = '{ "ghTokenWorkflowSecretName": ' }
+        @{ Case = 'a missing file'; Text = $null }
+    ) {
+        $root = if ($null -eq $Text) { Get-SettingsRoot } else { Get-SettingsRoot $Text }
+        $read = Get-RulebookActionSettings -RepositoryRoot $root
+        $read.SecretName | Should-Be 'GHTOKENWORKFLOW'
+        $read.SecretNameError | Should-BeNull
+        Should-HaveType -Actual $read.Labels -Expected ([string[]])
+        $read.Labels.Count | Should-Be 0
+        $read.CreatePullRequest | Should-BeTrue
+        $read.TemplateUrl | Should-Be ''
+        $read.TemplateSha | Should-Be ''
+    }
+
+    It 'throws with -Required on a missing file and on invalid JSON' {
+        $root = Get-SettingsRoot
+        { Get-RulebookActionSettings -RepositoryRoot $root -Required } | Should-Throw -ExceptionMessage "Settings missing: .github/Rulebook-Settings.json in $root"
+        { Get-RulebookActionSettings -RepositoryRoot (Get-SettingsRoot '{ "a": ') -Required } | Should-Throw -ExceptionMessage 'Invalid JSON in .github/Rulebook-Settings.json: *'
     }
 }
 

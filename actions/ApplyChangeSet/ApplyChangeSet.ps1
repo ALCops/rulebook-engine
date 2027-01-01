@@ -123,7 +123,6 @@ $result = $null
 $summaryMessage = $null
 $failed = $false
 $number = 0
-$secretName = 'GHTOKENWORKFLOW'
 $issueActions = [System.Collections.Generic.List[object]]::new()
 # What the issue writes change: the state after the run, and whether the change landed (a failed write is then a
 # warning: the pull request or the commit exists).
@@ -320,16 +319,8 @@ try {
     $root = (Resolve-Path -LiteralPath $RepositoryRoot -ErrorAction Stop).ProviderPath
     $workspace = if ([string]::IsNullOrEmpty($WorkspaceRoot)) { $root } else { (Resolve-Path -LiteralPath $WorkspaceRoot -ErrorAction Stop).ProviderPath }
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $settingsFile = Join-Path $root '.github' 'Rulebook-Settings.json'
-    $settings = $null
-    if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
-        try { $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { $settings = $null }
-    }
-    $setting = { param([string[]]$Path) $value = $settings; foreach ($key in $Path) { if ($value -isnot [System.Collections.IDictionary] -or -not $value.Contains($key)) { return $null }; $value = $value[$key] }; return $value }
-    $name = [string](& $setting 'ghTokenWorkflowSecretName')
-    $nameValid = $name -cmatch '^[A-Za-z_][A-Za-z0-9_]*$' -and $name -inotmatch '^GITHUB_'
-    if (-not [string]::IsNullOrEmpty($name) -and $nameValid) { $secretName = $name }
-    $labels = [string[]]@(& $setting 'commitOptions', 'pullRequestLabels' | Where-Object { $_ -is [string] -and $_ -ne '' })
+    $settings = Get-RulebookActionSettings -RepositoryRoot $root
+    $secretName = $settings.SecretName
 
     # 1. The event that triggered the run (API mode): who edited, and the body that edit wrote.
     $editorChecked = $false
@@ -488,9 +479,9 @@ try {
                         $tokenReason = $null
                         $tokenMessage = $null
                         $access = $null
-                        if (-not [string]::IsNullOrEmpty($name) -and -not $nameValid) {
-                            $tokenReason = "ghTokenWorkflowSecretName '$name' in .github/Rulebook-Settings.json is not a valid secret name"
-                            $tokenMessage = "$tokenReason (letters, digits and underscores, not starting with a digit or GITHUB_). Read $docsUrl"
+                        if ($null -ne $settings.SecretNameError) {
+                            $tokenReason = $settings.SecretNameReason
+                            $tokenMessage = "$($settings.SecretNameError) Read $docsUrl"
                         } elseif ([string]::IsNullOrWhiteSpace($Token)) {
                             $tokenReason = 'the secret is empty or not set'
                             $tokenMessage = "The $secretName secret is needed to apply a change set. Read $docsUrl"
@@ -524,7 +515,7 @@ try {
                             try {
                                 $publishParameters = @{
                                     Plan = $plan; RepositoryRoot = $root; Repository = $Repository; RemoteUrl = $RemoteUrl; Token = $access.Token; BaseBranch = $BaseBranch
-                                    BranchPrefix = "rulebook-change/$number"; DirectCommit = [bool]$DirectCommit; Actor = $Actor; Labels = $labels
+                                    BranchPrefix = "rulebook-change/$number"; DirectCommit = [bool]$DirectCommit; Actor = $Actor; Labels = $settings.Labels
                                     Title = $title; BodySuffix = "Closes #$number"; WorkPath = (Join-Path $WorkPath 'publish'); ApiUrl = $ApiUrl; Now = $Now
                                 }
                                 $publish = if ($null -ne $PublishCommand) { & $PublishCommand @publishParameters } else { Publish-RulebookChange @publishParameters }
