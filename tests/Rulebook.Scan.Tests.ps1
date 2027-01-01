@@ -71,9 +71,38 @@ BeforeAll {
     function New-FakeScan {
 
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; builds an object or writes only to TestDrive')]
-        param([string]$Label = 'alcops', [string]$Version = '1.4.0', [string]$Channel = 'stable', [string[]]$NewIds = @(), [string[]]$Promoted = @(), [object[]]$ChangedDefaults = @(), [object[]]$PrereleaseDefaultChanges = @(), [string[]]$Unadvertised = @())
-        $diff = [pscustomobject]@{ NewIds = $NewIds; Promoted = $Promoted; ChangedDefaults = $ChangedDefaults; PrereleaseDefaultChanges = $PrereleaseDefaultChanges; Unadvertised = $Unadvertised; Refreshed = @(); Recorded = @(); Vanished = @(); Deprecated = @() }
-        return [pscustomobject]@{ Label = $Label; Version = $Version; Channel = $Channel; Diff = $diff }
+        param([string]$Label = 'alcops', [string]$Version = '1.4.0', [string]$Channel = 'stable', [string[]]$NewIds = @(), [string[]]$Promoted = @(), [object[]]$ChangedDefaults = @(), [object[]]$PrereleaseDefaultChanges = @(), [string[]]$Unadvertised = @(), [string[]]$NewlyAdvertised = @())
+        $diff = [pscustomobject]@{ NewIds = $NewIds; NewlyAdvertised = $NewlyAdvertised; Promoted = $Promoted; ChangedDefaults = $ChangedDefaults; PrereleaseDefaultChanges = $PrereleaseDefaultChanges; Unadvertised = $Unadvertised; Refreshed = @(); Recorded = @(); Vanished = @(); Deprecated = @() }
+        return [pscustomobject]@{ Label = $Label; PackageId = $(if ($Label -ceq 'tools') { $script:tools } else { $script:alcops }); Version = $Version; Channel = $Channel; Records = [pscustomobject]@{ Records = @() }; Diff = $diff }
+    }
+
+    function New-FakeRenderPlan {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; builds an object or writes only to TestDrive')]
+        # A fake plan with what the body and the job summary read: a catalog entry per id, the policy and the findings.
+        param([string]$Mode = 'scan', [object[]]$Scanned = @(), [object[]]$Added = @(), [object[]]$Removed = @(), [string[]]$Stages = @('default', 'ci'), [string[]]$PrereleaseStages = @('ci'), [string[]]$DisabledIds = @(), [object[]]$Findings = @())
+        $entries = [ordered]@{}
+        foreach ($id in @($Scanned | ForEach-Object { $_.Diff.NewIds; $_.Diff.NewlyAdvertised })) {
+            $entries[$id] = [pscustomobject]@{ Id = $id; Analyzer = 'LinterCop'; DefaultSeverity = 'Warning'; EnabledByDefault = $id -cnotin $DisabledIds; Title = "Title of $id"; Docs = "https://alcops.dev/$id/" }
+        }
+        $members = [ordered]@{
+            Now = $script:now; Channels = @(); State = $null; CatalogAfter = [pscustomobject]@{ Entries = $entries }; Notes = @(); Findings = $Findings
+            Policy = [pscustomobject]@{ Stages = $Stages; PrereleaseStages = $PrereleaseStages }
+            Changes = @([pscustomobject]@{ File = 'quarantine.ci.json'; Change = 'modified' })
+        }
+        return New-FakePlan -Mode $Mode -Scanned $Scanned -Added $Added -Removed $Removed | Add-Member -NotePropertyMembers $members -PassThru
+    }
+
+    function ConvertTo-FakeRender {
+        # The plan as the pull request body or the job summary.
+        param($Plan, [ValidateSet('pull request body', 'job summary')][string]$As)
+        if ($As -eq 'pull request body') { return ConvertTo-ScanPullRequestBody -Plan $Plan -Base 'main' }
+        return ConvertTo-ScanSummary -Plan $Plan -Result ([pscustomobject]@{ Result = 'no-changes'; Diff = @(); DiffNote = $null })
+    }
+
+    function Get-RenderedSection {
+        # One section of a rendered text, from its heading up to the next heading or the end.
+        param([string]$Text, [string]$Heading)
+        return [regex]::Match($Text, "(?ms)^## $([regex]::Escape($Heading))\n.*?(?=^## |\z)").Value
     }
 
     $script:org = New-Org
@@ -317,6 +346,89 @@ Describe 'ConvertTo-ScanPullRequestBody' {
         $tiny = ConvertTo-ScanPullRequestBody -Plan $first -Diff $diff -Base 'main' -Limit 900
         $tiny.Length | Should-BeLessThanOrEqual 900
         $tiny | Should-MatchString 'The body was cut at a line boundary'
+    }
+}
+
+Describe 'Scan sections in the <_>' -ForEach 'pull request body', 'job summary' {
+    BeforeAll {
+        $script:render = $_
+        $script:newHead = "## New diagnostics`n`n| Id | Analyzer | Default | Title | Docs | Seen in | Quarantined in |`n|---|---|---|---|---|---|---|`n"
+    }
+
+    It 'lists the ids an analyzer advertises for the first time after the new ids, with where they went' {
+        $scan = New-FakeScan -NewIds 'LC0100', 'LC0101' -NewlyAdvertised 'LC0000', 'LC0001'
+        $plan = New-FakeRenderPlan -Scanned @($scan) -DisabledIds 'LC0001' -Added @(
+            [pscustomobject]@{ Stage = 'default'; Id = 'LC0100' }
+            [pscustomobject]@{ Stage = 'default'; Id = 'LC0000' }
+            [pscustomobject]@{ Stage = 'ci'; Id = 'LC0000' }
+        )
+        Get-RenderedSection -Text (ConvertTo-FakeRender -Plan $plan -As $render) -Heading 'New diagnostics' | Should-Be ($newHead + (@(
+                    '| LC0100 | LinterCop | Warning | Title of LC0100 | [docs](<https://alcops.dev/LC0100/>) | alcops.analyzers 1.4.0 (stable) | default |'
+                    '| LC0101 | LinterCop | Warning | Title of LC0101 | [docs](<https://alcops.dev/LC0101/>) | alcops.analyzers 1.4.0 (stable) | nowhere (a level file mentions it) |'
+                    '| LC0000 | LinterCop | Warning | Title of LC0000 | [docs](<https://alcops.dev/LC0000/>) | alcops.analyzers 1.4.0 (stable, now advertised) | default, ci |'
+                    '| LC0001 | LinterCop | Warning (disabled) | Title of LC0001 | [docs](<https://alcops.dev/LC0001/>) | alcops.analyzers 1.4.0 (stable, now advertised) | nowhere (a level file mentions it) |'
+                ) -join "`n") + "`n`n")
+    }
+
+    It 'says that an empty policy quarantines a newly advertised id nowhere' {
+        $plan = New-FakeRenderPlan -Scanned @(New-FakeScan -NewlyAdvertised 'LC0000') -Stages @()
+        Get-RenderedSection -Text (ConvertTo-FakeRender -Plan $plan -As $render) -Heading 'New diagnostics' | Should-Be ($newHead + "| LC0000 | LinterCop | Warning | Title of LC0000 | [docs](<https://alcops.dev/LC0000/>) | alcops.analyzers 1.4.0 (stable, now advertised) | nowhere (policy []) |`n`n")
+    }
+
+    It 'lists the quarantine entries housekeeping released, with the files that mention them' {
+        $plan = New-FakeRenderPlan -Mode housekeeping -Removed @(
+            [pscustomobject]@{ Stage = 'default'; Id = 'AL1027'; MentionedBy = [string[]]@('base/essential.ruleset.json', 'base/recommended.ruleset.json') }
+            [pscustomobject]@{ Stage = 'ci'; Id = 'AL1027'; MentionedBy = [string[]]@('base/essential.ruleset.json') }
+        )
+        Get-RenderedSection -Text (ConvertTo-FakeRender -Plan $plan -As $render) -Heading 'Released from quarantine' | Should-Be ((@(
+                    '## Released from quarantine'
+                    ''
+                    'A level file mentions these ids now, so the chain decides (housekeeping, C13).'
+                    ''
+                    '| Stage | Id | Mentioned by |'
+                    '|---|---|---|'
+                    '| default | AL1027 | `base/essential.ruleset.json`, `base/recommended.ruleset.json` |'
+                    '| ci | AL1027 | `base/essential.ruleset.json` |'
+                ) -join "`n") + "`n`n")
+    }
+
+    It 'lists the validation warnings, a cell empty without a file or an id, and no errors among them' {
+        $plan = New-FakeRenderPlan -Scanned @(New-FakeScan) -Findings @(
+            [pscustomobject]@{ Rule = 'C8'; Severity = 'warning'; File = 'stages/ci.json'; Id = 'LC0001'; Message = "Never applies, a | b`nsecond line" }
+            [pscustomobject]@{ Rule = 'C4'; Severity = 'error'; File = 'base/essential.ruleset.json'; Id = 'LC0001'; Message = 'An error' }
+            [pscustomobject]@{ Rule = 'C12'; Severity = 'warning'; File = $null; Id = $null; Message = 'Regeneration check skipped' }
+        )
+        Get-RenderedSection -Text (ConvertTo-FakeRender -Plan $plan -As $render) -Heading 'Validation warnings' | Should-Be ((@(
+                    '## Validation warnings'
+                    ''
+                    '| Rule | File | Id | Message |'
+                    '|---|---|---|---|'
+                    '| C8 | `stages/ci.json` | LC0001 | Never applies, a \| b second line |'
+                    '| C12 |  |  | Regeneration check skipped |'
+                ) -join "`n") + "`n`n")
+    }
+}
+
+Describe 'Scan with more new ids than the row limit' {
+    BeforeAll {
+        $script:manyIds = [string[]]@(1..205 | ForEach-Object { 'LC{0:d4}' -f $_ })
+        $script:manyPlan = New-FakeRenderPlan -Scanned @(New-FakeScan -NewIds $manyIds)
+        $script:rowIds = { param($Text) @([regex]::Matches($Text, '(?m)^\| (LC\d{4}) \|') | ForEach-Object { $_.Groups[1].Value }) }
+    }
+
+    It 'keeps the first 200 rows of a body over -Limit and counts the rest' {
+        $full = ConvertTo-ScanPullRequestBody -Plan $manyPlan -Base 'main'
+        & $rowIds $full | Should-BeCollection $manyIds
+        $limited = ConvertTo-ScanPullRequestBody -Plan $manyPlan -Base 'main' -Limit ($full.Length - 1)
+        & $rowIds $limited | Should-BeCollection $manyIds[0..199]
+        (Get-RenderedSection -Text $limited -Heading 'New diagnostics').EndsWith("| nowhere (a level file mentions it) |`n`n_5 more new ids are in catalog/diagnostics.json and the quarantine files of this pull request._`n`n", [System.StringComparison]::Ordinal) | Should-BeTrue
+        $limited | Should-NotMatchString 'The body was cut at a line boundary'
+    }
+
+    It 'lists every new id in the job summary' {
+        $summary = ConvertTo-FakeRender -Plan $manyPlan -As 'job summary'
+        & $rowIds $summary | Should-BeCollection $manyIds
+        $summary | Should-NotMatchString 'more new ids are in'
     }
 }
 
