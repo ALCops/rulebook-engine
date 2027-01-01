@@ -307,8 +307,8 @@ function Find-JsonMember {
 function Get-RefreshedText {
     # The text of an existing file with the value of its includedRuleSets replaced by Include (the value text of the
     # skeleton), in the line ends of the file. A file without the key gets it as its first member, indented as the
-    # member after it, or as its only member before the comments of an object without keys. An object with nothing but
-    # whitespace returns $null: there is nothing to keep, so the plain skeleton is written.
+    # member after it, or as its only member before the comments of an object without keys. A file with nothing but an
+    # empty object and whitespace returns $null: there is nothing to keep, so the plain skeleton is written.
     param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][string]$Include)
     $member = Find-JsonMember -Text $Text -Name 'includedRuleSets'
     $value = if ($Text.Contains("`r`n")) { $Include -replace '\r?\n', "`r`n" } else { $Include.Replace("`r`n", "`n") }
@@ -316,7 +316,8 @@ function Get-RefreshedText {
         return $Text.Substring(0, $member.ValueStart) + $value + $Text.Substring($member.ValueEnd)
     }
     if ($member.Count -eq 0) {
-        if ($member.Leading -notmatch '\S') { return $null }
+        # The whole file, not only the braces: a comment before or after the object is kept too.
+        if ($Text.TrimStart([char]0xFEFF) -match '^\s*\{\s*\}\s*\z') { return $null }
         $open = $member.First - $member.Leading.Length
         $separator = if ($member.Leading -match '^\s*?(\r?\n[ \t]*)(?=\S)') { $Matches[1] } else { ' ' }
         return $Text.Substring(0, $open) + $separator + '"includedRuleSets": ' + $value + $Text.Substring($open)
@@ -394,7 +395,11 @@ $targets = foreach ($stage in $stages) {
 }
 
 # 6. Existing files stop the run before any download, unless -Force overwrites them or -RefreshInclude reads them:
-#    with -RefreshInclude every existing file must be UTF-8 JSON with an object root and at most one include.
+#    with -RefreshInclude every existing file must be UTF-8 JSON with an object root and at most one include. A folder
+#    in the place of a file stops the run in every mode.
+foreach ($target in $targets) {
+    if (Test-Path -LiteralPath $target.File -PathType Container) { throw "No file was written. $($target.Display) is a folder, not a file." }
+}
 $existing = @($targets | Where-Object { Test-Path -LiteralPath $_.File })
 if ($existing.Count -gt 0 -and -not $Force -and -not $RefreshInclude) {
     throw "These files exist already: $(($existing | ForEach-Object { $_.Display }) -join ', '). Use -RefreshInclude to rewrite only their includedRuleSets and keep your rules, or -Force to overwrite them (your project exceptions in rules would be lost; copy them first)."
@@ -402,7 +407,6 @@ if ($existing.Count -gt 0 -and -not $Force -and -not $RefreshInclude) {
 if ($RefreshInclude) {
     foreach ($target in $existing) {
         $refuse = "Nothing was written. $($target.Display) cannot be refreshed"
-        if (Test-Path -LiteralPath $target.File -PathType Container) { throw "${refuse}: it is a folder, not a file." }
         try {
             $bytes = [System.IO.File]::ReadAllBytes($target.File)
             $text = $strictUtf8.GetString($bytes)
@@ -475,7 +479,11 @@ foreach ($target in $targets) {
     # An entry that already has the same action and path, and no other key, stays as the file spells it.
     if ($null -ne $target.Existing) {
         $entry = $target.Existing.Entry
-        if ($entry -is [System.Collections.IDictionary] -and $entry.Count -eq $includes[0].Count -and $entry['path'] -ceq $include -and $entry['action'] -ceq $includes[0]['action']) {
+        # The type checks matter: -ceq with an array on its left filters instead of comparing.
+        $sameEntry = $entry -is [System.Collections.IDictionary] -and $entry.Count -eq $includes[0].Count -and
+            $entry['path'] -is [string] -and $entry['path'] -ceq $include -and
+            $entry['action'] -is [string] -and $entry['action'] -ceq $includes[0]['action']
+        if ($sameEntry) {
             $target.Bytes = $target.Existing.Bytes
             $target.Action = 'Unchanged'
             continue
@@ -497,7 +505,6 @@ foreach ($target in $targets) {
 #    into place. A download is written byte for byte as served. Leftover .tmp files are removed when writing fails.
 #    -WhatIf lists the files and stops here; -Confirm asks per file and writes the ones confirmed.
 foreach ($target in $targets | Where-Object Action -CNE 'Unchanged') {
-    if (Test-Path -LiteralPath $target.File -PathType Container) { throw "No file was written. $($target.Display) is a folder, not a file." }
     $item = Get-Item -LiteralPath $target.File -Force -ErrorAction SilentlyContinue
     if ($null -ne $item -and $item.IsReadOnly) { throw "No file was written. $($target.Display) is read-only." }
 }

@@ -416,6 +416,8 @@ Describe 'Get-RulebookSkeletons.ps1' {
         It 'keeps the comments, the line ends and the byte order mark of an object without keys (<Name>)' -ForEach @(
             @{ Name = 'on their own line'; Before = "{`r`n  // `"rules`": [ { `"id`": `"AA0137`" } ]`r`n}`r`n"; Head = "{`r`n  "; Tail = "`r`n  // `"rules`": [ { `"id`": `"AA0137`" } ]`r`n}`r`n" }
             @{ Name = 'after the brace'; Before = "{ /* later */ }"; Head = '{ '; Tail = ' /* later */ }' }
+            @{ Name = 'before the object'; Before = "// header comment`n{}`n"; Head = "// header comment`n{ "; Tail = "}`n" }
+            @{ Name = 'after the object'; Before = "{} // old exceptions: AA0137`n"; Head = '{ '; Tail = "} // old exceptions: AA0137`n" }
         ) {
             $folder = Get-TestFolder
             $path = Join-Path $folder 'ci.ruleset.json'
@@ -436,6 +438,19 @@ Describe 'Get-RulebookSkeletons.ps1' {
             $run.Result[1].Action | Should-Be 'Unchanged'
             $run.Result[1].Bytes | Should-Be $before.Length
             Test-SameContent ([System.IO.File]::ReadAllBytes($path)) $before | Should-BeTrue
+        }
+
+        It 'refreshes an include whose <Key> is an array with the right value' -ForEach @(
+            @{ Key = 'path' }
+            @{ Key = 'action' }
+        ) {
+            $folder = Get-TestFolder
+            $path = Join-Path $folder 'ci.ruleset.json'
+            $right = Get-ServedInclude 'strict.ci.ruleset.json'
+            $null = Write-RawText -Path $path -Text ('{ "includedRuleSets": ' + ($right -replace "(`"$Key`": )(`"[^`"]*`")", '$1[ $2 ]') + ' }')
+            $run = Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $true }
+            $run.Result[1].Action | Should-Be 'Refreshed'
+            [System.IO.File]::ReadAllText($path) | Should-Be ('{ "includedRuleSets": ' + $right + ' }')
         }
 
         It 'finds the include in a file with <Name>' -ForEach @(
@@ -466,12 +481,13 @@ Describe 'Get-RulebookSkeletons.ps1' {
         }
 
         It 'refuses a folder in the place of a file before any skeleton request (<Name>)' -ForEach @(
-            @{ Name = 'with -RefreshInclude'; Refresh = $true; Message = '*ci.ruleset.json cannot be refreshed: it is a folder, not a file.' }
-            @{ Name = 'without a switch'; Refresh = $false; Message = 'These files exist already: *ci.ruleset.json.*' }
+            @{ Name = 'with -RefreshInclude'; Switches = @{ RefreshInclude = $true } }
+            @{ Name = 'with -Force'; Switches = @{ Force = $true } }
+            @{ Name = 'without a switch'; Switches = @{} }
         ) {
             $folder = Get-TestFolder
             [void](New-Item -ItemType Directory -Path (Join-Path $folder 'ci.ruleset.json') -Force)
-            { Invoke-Script @{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder; RefreshInclude = $Refresh } } | Should-Throw -ExceptionMessage $Message
+            { Invoke-Script (@{ BaseUrl = $baseUrl; Level = 'strict'; OutputPath = $folder } + $Switches) } | Should-Throw -ExceptionMessage 'No file was written. *ci.ruleset.json is a folder, not a file.'
             Should-Invoke Invoke-WebRequest -Times 0 -Exactly -ParameterFilter { [string]$Uri -like '*/skeletons/*' }
         }
 
