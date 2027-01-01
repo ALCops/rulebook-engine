@@ -70,11 +70,14 @@ The script is a one-off helper: delete it afterwards, or download it to a tempor
 | `-Level` | The level by its slug (`strict`) or its name (`Strict`). |
 | `-OutputPath` | The folder for the files, default `.rulebook`. |
 | `-Force` | Overwrite existing files. |
+| `-RefreshInclude` | Rewrite only `includedRuleSets` of existing files and keep your `rules` (section 5); write missing files as plain downloads. Not with `-Force`. |
+| `-WhatIf` | List each file the script would write or refresh, with the skeleton URL, and write nothing. It still downloads and checks every skeleton. |
 
 What it does and refuses:
 
 - It reads `<baseUrl>/rulebook.json`, the list of levels and stages your site publishes, and stops with the published list when the level is not one of them, before it downloads a skeleton.
-- It stops when one of the files exists already, unless you pass `-Force`. A downloaded skeleton has no `rules`, so copy your exceptions first.
+- It stops when one of the files exists already, unless you pass `-RefreshInclude` or `-Force`. `-Force` replaces the files with the skeletons, which have no `rules`, so copy your exceptions first.
+- With `-RefreshInclude` it replaces only the value of `includedRuleSets` in each existing file with the one of the downloaded skeleton, for example after a change of level or of `baseUrl`. Everything else in the file stays as it is, byte for byte: `rules`, `name`, `description`, any key you added, their order, the formatting and the line ends; `name` therefore keeps the old level's name. A file whose include already has the `action` and `path` of the skeleton is not written, also when your editor spread it over several lines. A file without `includedRuleSets` gets it as its first key. It refuses, before it downloads anything and without writing a file, an existing file that is not UTF-8 or not valid JSON, whose root is not an object, that spells the key in another case (`IncludedRuleSets`), or whose `includedRuleSets` is not an array or has more than one entry (it replaces the one include of a skeleton and does not guess which of several to keep): fix that file by hand.
 - It follows no redirect: `-BaseUrl` must be the final address of the site. The compiler fetches an include with one request ([compiler-ruleset-internals.md section 6](https://github.com/ALCops/rulebook-engine/blob/main/docs/reference/compiler-ruleset-internals.md#6-paths-and-urls)), and the engine treats a redirect as a failure for that reason (code-derived; a redirecting site was not tried with the compiler).
 - It checks every skeleton (one include, the endpoint of its level and stage) and writes nothing until all downloads and checks have passed. The files are written exactly as the site serves them, so they are the same files a manual download gives.
 - It prints the settings for VS Code and AL-Go and never changes a settings file.
@@ -148,8 +151,10 @@ VS Code does not re-fetch a ruleset by itself and shows no hint that it changed.
 | A rule is still reported after adding it to `suppressWarnings` | The endpoint lists the id (section 6). | Add an exception to `rules` of the stage's file. |
 | An exception has no effect | It is in another stage's file, or VS Code has not re-read the file. | Put it in the file the consumer points at (section 4), then Reload Window. |
 | `{BASEURL}` appears in the include path | The file came from the `skeletons/` folder of the repository, not from the published site. | Download it again from `<baseUrl>/skeletons/` or with the init script. |
-| VS Code shows "Array has too few items. Expected 1 or more." on `"rules": []` | A skeleton downloaded before the skeletons dropped the empty `rules` array; the AL extension's schema wants at least one rule. | Harmless. Remove the `"rules": []` line (and the comma before it), or download the skeletons again (copy your exceptions first: `-Force` overwrites every stage's file). |
+| VS Code shows "Array has too few items. Expected 1 or more." on `"rules": []` | A skeleton downloaded before the skeletons dropped the empty `rules` array; the AL extension's schema wants at least one rule. | Harmless. Remove the `"rules": []` line (and the comma before it), or download the skeletons again (copy your exceptions first: `-Force` overwrites every stage's file; `-RefreshInclude` keeps the line, because it changes only `includedRuleSets`). |
 | The init script stops with "is not published" | The level is not in your rulebook, or it is spelled differently. | Use one of the levels the message lists. |
+| The init script stops with "These files exist already" | `.rulebook/` has files from an earlier run. | `-RefreshInclude` to point them at another level or `baseUrl` and keep your exceptions; `-Force` to replace them. |
+| The init script says a file "cannot be refreshed" | With `-RefreshInclude`, that file is not UTF-8 (UTF-16, for example) or not valid JSON, its root is not an object, or its `includedRuleSets` is spelled in another case, is not an array or has more than one entry. | Fix the file the message names, or move it away and run the script again. |
 | The init script says `rulebook.json` is missing | The site was published before rulebook.json existed, or `-BaseUrl` is wrong. | Check `-BaseUrl`; run the Publish workflow of your rulebook once. |
 
 ## 10. References
