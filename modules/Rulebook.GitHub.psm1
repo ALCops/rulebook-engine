@@ -110,9 +110,11 @@ function Get-DictionaryValue {
 
 function Join-ApiPath {
     # A REST path from parts; each part is split at '/' and every segment escaped (EscapeDataString), so a branch such
-    # as feature/x#1 or a name with '?' or '%' cannot end the path early or change the query.
-    param([Parameter(Mandatory)][string[]]$Part)
-    $segments = foreach ($item in $Part) { foreach ($segment in $item.Split('/')) { [System.Uri]::EscapeDataString($segment) } }
+    # as feature/x#1 or a name with '?' or '%' cannot end the path early or change the query. -Segment is one last
+    # segment that is not split: a label name may hold a '/', which has to reach the API as %2F.
+    param([Parameter(Mandatory)][string[]]$Part, [string]$Segment)
+    $segments = @(foreach ($item in $Part) { foreach ($piece in $item.Split('/')) { [System.Uri]::EscapeDataString($piece) } })
+    if ($PSBoundParameters.ContainsKey('Segment')) { $segments += [System.Uri]::EscapeDataString($Segment) }
     return ($segments -join '/')
 }
 
@@ -855,7 +857,7 @@ function Confirm-GitHubLabel {
         [AllowNull()][AllowEmptyString()][string]$ApiUrl
     )
     $result = [pscustomobject]@{ Created = $false; Added = $false }
-    $existing = Invoke-GitHubApi -Method GET -Path (Join-ApiPath -Part 'repos', $Repository, 'labels', $Name) -Token $Token -ApiUrl $ApiUrl
+    $existing = Invoke-GitHubApi -Method GET -Path (Join-ApiPath -Part 'repos', $Repository, 'labels' -Segment $Name) -Token $Token -ApiUrl $ApiUrl
     if ($existing.StatusCode -eq 404) {
         $created = Invoke-GitHubApi -Method POST -Path (Join-ApiPath -Part 'repos', $Repository, 'labels') -Token $Token -ApiUrl $ApiUrl -Body ([ordered]@{ name = $Name; color = $Color; description = $Description })
         if ($created.StatusCode -eq 201) {
