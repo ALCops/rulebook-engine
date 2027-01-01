@@ -122,7 +122,7 @@
     "worktreeRoot": "../worktrees"
   },
   "caps": {
-    "runHours": 8,
+    "runHours": 12,
     "reviewRounds": 3,
     "targetedPass": true,
     "reviewerWaitMinutes": 15
