@@ -389,6 +389,7 @@ jobs:
             echo "| Default dotnet | $(dotnet --version) |"
             echo "| al | $("$HOME/.dotnet/tools/al" --version | tail -1) |"
             echo "| Folder the shim loads | tools/${AL_BIN##*/tools/} |"
+            echo ''
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Download the platform symbols
@@ -400,7 +401,7 @@ jobs:
           if [ -z "$version" ]; then echo "::error::no stable $AL_PLATFORM_MAJOR.x platform symbols on the MSSymbols feed"; exit 1; fi
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/platform.nupkg" "$feed/$version/microsoft.platform.symbols.$version.nupkg"
           unzip -o -j "$RUNNER_TEMP/platform.nupkg" '*.app' -d "$RUNNER_TEMP/alpackages"
-          echo "| Platform symbols | $version |" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Platform symbols: $version" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # AA0137 (the fixture's unused variable) must come out at the action rulebook.json gives its cell: a compile that
       # exits 0 alone does not prove the ruleset was applied. AL1003 leaves the exit code at 0, so the log is searched.
@@ -433,7 +434,12 @@ jobs:
               $wanted = if ($expected -cin 'None', 'Hidden') { 'nothing' } else { $expected.ToLowerInvariant() }
               $found = @($log | Select-String -CaseSensitive -Pattern ': (error|warning|info) AA0137:' | ForEach-Object { $_.Matches[0].Groups[1].Value })
               $reported = if ($found.Count) { $found -join ', ' } else { 'nothing' }
-              if ($code -ne 0) { $failures.Add("${name}: alc exited with $code") }
+              # AA0137 at Error makes alc exit 1: that is the expected result when no other error is in the log.
+              $errors = @($log | Select-String -CaseSensitive -Pattern '(?:^|: )error (\w+):' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique)
+              $wantedCode = if ($wanted -ceq 'error') { 1 } else { 0 }
+              if ($code -ne $wantedCode) { $failures.Add("${name}: alc exited with $code, expected $wantedCode") }
+              $others = @($errors | Where-Object { $wanted -cne 'error' -or $_ -cne 'AA0137' })
+              if ($others.Count) { $failures.Add("${name}: alc reported the error(s) $($others -join ', ')") }
               if ($log -cmatch 'AL1003') { $failures.Add("${name}: an analyzer did not load (AL1003)") }
               if ($reported -cne $wanted) { $failures.Add("${name}: AA0137 came out as $reported, expected $wanted ($expected)") }
               $lines.Add("| $name | $expected | $reported | $code |")
