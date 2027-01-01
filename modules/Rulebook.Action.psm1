@@ -160,9 +160,10 @@ function Get-EffectiveDiffBlock {
     .SYNOPSIS
     One Markdown block per endpoint: a heading and a | Id | Before | After | Decided by | table.
     .DESCRIPTION
-    The one rendering of the Compare-RulebookEndpoints rows: the job summary of Validate.ps1 and the pull request
-    bodies and job summaries of the update, scan and change actions use it. Endpoints in the order of -Diff
-    (settings order). Lines end with the platform line ending; the callers normalize to LF.
+    The one rendering of the Compare-RulebookEndpoints rows: the job summary of Validate.ps1, the pull request
+    bodies and job summaries of the update and scan actions and the job summary of the change actions use it.
+    Endpoints in the order of -Diff (settings order). Lines end with the platform line ending; the callers
+    normalize to LF.
     .NOTES
     The array is returned with a leading comma so that a one-element result stays an array. Callers assign it
     directly or to [string[]] and never wrap the call in @(), which would nest it and print System.String[] (#75).
