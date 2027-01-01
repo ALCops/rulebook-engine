@@ -689,7 +689,7 @@ No decision is open; new ones are tracked in the open decisions table of [adr/RE
 
 ### Testing
 
-Pester 6 suites in `tests/`, one per module, action and script, on copies of the fixtures in `tests/fixtures/` (`tests/Fixtures.Tests.ps1` says what each repository fixture proves). The `test` job of `ci.yml` writes JaCoCo line coverage of `modules/`, `actions/` and `scripts/` and a job summary with a Pester and a coverage table; coverage is a report, not a gate (D51). No test talks to a server outside the runner. Conventions, fixtures, helpers, the accepted untested paths and the later layers (end-to-end compile, template smoke test): [reference/testing.md](reference/testing.md).
+Pester 6 suites in `tests/`, one per module, action and script, on copies of the fixtures in `tests/fixtures/` (`tests/Fixtures.Tests.ps1` says what each repository fixture proves). The `test` job of `ci.yml` writes JaCoCo line coverage of `modules/`, `actions/` and `scripts/` and a job summary with a Pester and a coverage table; coverage is a report, not a gate (D51). No Pester test talks to a server outside the runner. The `compile-fixture` job compiles a one-codeunit AL project with the real compiler against every endpoint `publish-action` stages (not a required check). Conventions, fixtures, helpers, the accepted untested paths, the end-to-end compile and the later layers (template smoke test): [reference/testing.md](reference/testing.md).
 
 ### Actions in the engine
 

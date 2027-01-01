@@ -11,6 +11,7 @@
 - Init script: `-RefreshInclude` rewrites only `includedRuleSets` of the `.rulebook` files of an AL project and keeps the project exceptions in `rules`, for a change of level or `baseUrl`; `-WhatIf` lists what would be written without writing. `Get-RulebookSkeletons.ps1` without the new switches behaves as before, except that the message about existing files now names `-RefreshInclude`; the result objects get an `Action` property (`Written`, `Refreshed` or `Unchanged`) ([#64](https://github.com/ALCops/rulebook-engine/issues/64))
 - Engine: the reference for the `dist-repo` publish target records its run in GitHub Actions ([#55](https://github.com/ALCops/rulebook-engine/issues/55))
 - Engine: board loop: `--hours` sets the time window of a run, 12 hours by default (was 8); an open run keeps the window in its run issue ([#184](https://github.com/ALCops/rulebook-engine/pull/184))
+- Engine: CI compiles a fixture AL project with the real AL compiler against every endpoint the Publish action stages, one compile per level and stage, and fails on a ruleset the compiler rejects, on AL1003 and when AA0137 does not come out at its Rulebook action ([#92](https://github.com/ALCops/rulebook-engine/issues/92))
 
 ## v1.0.0-beta.10
 
