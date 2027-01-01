@@ -88,7 +88,8 @@ Describe 'Compare-ContractSchema' {
         @{ Name = 'a changed default'; Old = '{"properties":{"a":{"default":"x"}}}'; New = '{"properties":{"a":{"default":"y"}}}'; Items = @('a:default') }
         @{ Name = 'a changed default under a pattern that matches too'; Old = '{"properties":{"ab":{"type":"string","default":"x"}},"patternProperties":{"^a":{"type":"string"}}}'; New = '{"properties":{"ab":{"type":"string","default":"y"}},"patternProperties":{"^a":{"type":"string"}}}'; Items = @('ab:default') }
         @{ Name = 'a removed default under a pattern that matches too'; Old = '{"properties":{"ab":{"default":"x"}},"patternProperties":{"^a":{}}}'; New = '{"properties":{"ab":{}},"patternProperties":{"^a":{}}}'; Items = @('ab:default') }
-        @{ Name = 'a changed default once when no pattern accepts the property'; Old = '{"properties":{"ab":{"default":"x"}},"patternProperties":{"^a":{"minLength":1}}}'; New = '{"properties":{"ab":{"default":"y","maxLength":9}},"patternProperties":{"^a":{"minLength":1}}}'; Items = @('ab:maxLength', 'ab:default') }
+        @{ Name = 'a changed default once when the listed schema fits best'; Old = '{"properties":{"ab":{"default":"x","maxLength":9}},"patternProperties":{"^a":{}}}'; New = '{"properties":{"ab":{"default":"y","maxLength":9}},"patternProperties":{"^a":{}}}'; Items = @('ab:default') }
+        @{ Name = 'a changed default next to a new bound that no pattern has'; Old = '{"properties":{"ab":{"default":"x"}},"patternProperties":{"^a":{"minLength":1}}}'; New = '{"properties":{"ab":{"default":"y","maxLength":9}},"patternProperties":{"^a":{"minLength":1}}}'; Items = @('ab:maxLength', 'ab:default') }
         @{ Name = 'a removed anyOf branch'; Old = '{"anyOf":[{"const":1},{"const":2}]}'; New = '{"anyOf":[{"const":1}]}'; Items = @('anyOf[1]=2') }
         @{ Name = 'an anyOf where there was none'; Old = '{}'; New = '{"anyOf":[{"const":1},{"const":2}]}'; Items = @(':anyOf') }
         @{ Name = 'anyOf turned into oneOf'; Old = '{"anyOf":[{"const":1}]}'; New = '{"oneOf":[{"const":1}]}'; Items = @(':oneOf') }
@@ -107,6 +108,7 @@ Describe 'Compare-ContractSchema' {
         @{ Name = 'removed constraints'; Old = '{"required":["a"],"pattern":"x","not":{"const":1},"items":{"type":"string"},"additionalProperties":false,"contains":{},"uniqueItems":true}'; New = '{}' }
         @{ Name = 'integer widened to number'; Old = '{"type":"integer"}'; New = '{"type":"number"}' }
         @{ Name = 'a listed property moved under an equal pattern'; Old = '{"properties":{"ab":{"type":"string"}},"additionalProperties":false}'; New = '{"patternProperties":{"^a":{"type":"string"}},"additionalProperties":false}' }
+        @{ Name = 'a new pattern that matches a listed property with an unchanged default'; Old = '{"properties":{"ab":{"default":"x"}}}'; New = '{"properties":{"ab":{"default":"x"}},"patternProperties":{"^a":{}}}' }
         @{ Name = 'changed descriptions and a deprecated mark'; Old = '{"properties":{"a":{"description":"x"}}}'; New = '{"properties":{"a":{"description":"y","deprecated":true}}}' }
         @{ Name = 'a renamed $defs entry'; Old = '{"$defs":{"s":{"minLength":1}},"items":{"$ref":"#/$defs/s"}}'; New = '{"$defs":{"t":{"minLength":1}},"items":{"$ref":"#/$defs/t"}}' }
         @{ Name = 'a schema wrapped in anyOf with another branch'; Old = '{"type":"string"}'; New = '{"anyOf":[{"type":"array"},{"type":"string"}]}' }

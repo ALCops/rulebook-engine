@@ -171,10 +171,10 @@ function Get-SchemaType {
 function Compare-SchemaBranch {
     # The findings of the pair that fits best; none when one pair has none. Branches with the same condition belong
     # together, however much their requirements differ; otherwise the pair with the fewest findings fits best.
-    param([Parameter(Mandatory)][object[]]$Pairs)
+    param([Parameter(Mandatory)][object[]]$Pairs, [switch]$IgnoreDefault)
     $best = $null
     foreach ($pair in $Pairs) {
-        $findings = @(Compare-SchemaNode -Baseline $pair.Baseline -Candidate $pair.Candidate -Path $pair.Path)
+        $findings = @(Compare-SchemaNode -Baseline $pair.Baseline -Candidate $pair.Candidate -Path $pair.Path | Where-Object { -not $IgnoreDefault -or -not $_.Item.EndsWith(':default') })
         if ($findings.Count -eq 0) { return }
         $conditions = @(foreach ($side in $pair.Baseline, $pair.Candidate) { if ($side -isnot [bool] -and $side.Contains('if')) { ConvertTo-CanonicalJson $side['if'] } })
         $same = $conditions.Count -eq 2 -and $conditions[0] -ceq $conditions[1]
@@ -235,15 +235,13 @@ function Compare-SchemaNode {
     foreach ($name in [string[]]@(@($oldProperties.get_Keys()) + @($newProperties.get_Keys()) | Select-Object -Unique)) {
         $oldSchemas = Get-PropertySchema $Baseline $name
         $newSchemas = Get-PropertySchema $Candidate $name
-        $found = @(foreach ($new in $newSchemas) {
-                Compare-SchemaBranch -Pairs @(foreach ($old in $oldSchemas) { @{ Baseline = $old; Candidate = $new; Path = (& $join $name) } })
-            })
-        $found
-        # A default is no constraint: a matching pattern that accepts the same values does not make up for it. So the
-        # listed schema (the first one) is compared on its own for its defaults.
-        if ($oldProperties.Contains($name) -and $oldSchemas.Count -gt 1) {
-            Compare-SchemaNode -Baseline $oldSchemas[0] -Candidate $newSchemas[0] -Path (& $join $name) | Where-Object { $_.Item.EndsWith(':default') -and $_.Item -cnotin @($found | ForEach-Object Item) }
+        if ($oldSchemas.Count -eq 1 -and $newSchemas.Count -eq 1) { Compare-SchemaNode -Baseline $oldSchemas[0] -Candidate $newSchemas[0] -Path (& $join $name); continue }
+        # A default is no constraint, so the pairs are judged without it: a pattern neither makes up for a changed
+        # default nor has to repeat an unchanged one. The defaults come from the listed schemas (the first ones).
+        foreach ($new in $newSchemas) {
+            Compare-SchemaBranch -IgnoreDefault -Pairs @(foreach ($old in $oldSchemas) { @{ Baseline = $old; Candidate = $new; Path = (& $join $name) } })
         }
+        Compare-SchemaNode -Baseline $oldSchemas[0] -Candidate $newSchemas[0] -Path (& $join $name) | Where-Object { $_.Item.EndsWith(':default') }
     }
     $oldPatterns = Get-SubSchema $Baseline 'patternProperties'
     $newPatterns = Get-SubSchema $Candidate 'patternProperties'
