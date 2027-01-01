@@ -23,6 +23,7 @@
 - Engine: the generator and the quarantine scan read JSON files through one reader, and a date-like justification reaches `rulebook.json` unchanged ([#121](https://github.com/ALCops/rulebook-engine/issues/121))
 - Engine: a set and a remove of the same cell in one change set is a no-op, and a finding on a release names its quarantine file ([#122](https://github.com/ALCops/rulebook-engine/issues/122))
 - Change Rule, Update Rulebook System Files and Validate: git child processes no longer inherit the workflow tokens; in these three and in Apply Rulebook Change a token in a failure text is replaced with `***` in the annotations and the job summary, as Apply Rulebook Change already did in its issue comments ([#123](https://github.com/ALCops/rulebook-engine/issues/123))
+- Engine: Pester suites prove that the placement validation of `Build-Matrix.ps1` and the checks V4, V6, V9 and V15 of `Test-Rulebook.ps1` fail on the cases they are written for ([#156](https://github.com/ALCops/rulebook-engine/issues/156))
 
 ## v1.0.0-beta.10
 
