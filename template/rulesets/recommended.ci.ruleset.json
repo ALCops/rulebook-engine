@@ -88,6 +88,7 @@
     { "id": "PC0025", "action": "Warning" },
     { "id": "PC0036", "action": "Error" },
     { "id": "PC0037", "action": "None" },
+    { "id": "PC0039", "action": "Info" },
     { "id": "AC0001", "action": "Warning" },
     { "id": "AC0004", "action": "Warning" },
     { "id": "AC0009", "action": "Info" },
@@ -97,8 +98,7 @@
     { "id": "AC0018", "action": "Info" },
     { "id": "AC0022", "action": "Info" },
     { "id": "AC0030", "action": "None" },
-    { "id": "AC0033", "action": "None" },
-    { "id": "AC0034", "action": "None" },
+    { "id": "AC0035", "action": "Info" },
     { "id": "LC0008", "action": "Info" },
     { "id": "LC0010", "action": "Info" },
     { "id": "LC0019", "action": "Info" },
@@ -123,6 +123,7 @@
     { "id": "FC0003", "action": "Info" },
     { "id": "FC0005", "action": "Info" },
     { "id": "FC0006", "action": "None" },
+    { "id": "FC0008", "action": "None" },
     { "id": "TA0002", "action": "Error" }
   ]
 }

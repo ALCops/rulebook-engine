@@ -109,17 +109,17 @@ Commit `docs/rulebook/`, `template/` and `docs/levels/` together. The checks tha
 
 `catalog/diagnostics.json` ships every inventory id so that C7 and the sparse rule work before the first scan (D24). An entry is `id`, `analyzer` (the inventory name, for example `Compiler`, `CodeCop`, `LinterCop`), `defaultSeverity`, `enabledByDefault`, `title` and `docs`, in that order, one entry per line; `title` and `docs` are left out when empty. It has no `package`, no versions and no channel: the catalog schema does not accept `null`, and the first scan (WP08) adds those fields. Titles are written as UTF-8 as they are, including the two non-ASCII titles of LC0009 and LC0089. The writer is `ConvertTo-CatalogJson` of `Rulebook.Catalog`, the one the scan uses; a seed entry is written byte for byte as before.
 
-The seeded ids are known ids (D46): the scan never quarantines them. What the first scan changes in the seed, observed on 2026-10-07 in a dry run with the template settings and a policy against Development.Tools 18.0.43.1464 and 30.0.42.60748-beta and ALCops.Analyzers 1.3.1 (the numbers move with nuget.org; the CI job `scan-action` prints them on every run):
+The seeded ids are known ids (D46): the scan never quarantines them. What the first scan changes in the seed, observed on 2027-01-01 in a dry run with the template settings and a policy against Development.Tools 18.1.43.24897 and 30.0.47.38153-beta and ALCops.Analyzers 1.4.1 and 1.5.0-beta.1 (the numbers move with nuget.org; the CI job `scan-action` prints them on every run):
 
 | Change | Ids |
 |---|---|
-| package fields (`package`, `firstSeenVersion`, `firstSeenChannel`, `firstStableVersion`, `lastSeenVersion`) | 625 of 628 |
+| package fields (`package`, `firstSeenVersion`, `firstSeenChannel`, `firstStableVersion`, `lastSeenVersion`) | 634 of 634 |
 | `advertised: false` (defined, returned by no analyzer) | 7: AS0141, AC0000, DC0000, FC0000, LC0000, PC0000, TA0000 |
-| no package fields (in no released package) | 3: AC0033, AC0034, TA0002 |
-| `title` refreshed from the descriptor | 1: DC0009 |
-| `docs` refreshed (the TestAutomationCop link lowercased) | 2: TA0000, TA0001 |
+| no package fields (in no released package) | 0 |
+| `title` refreshed from the descriptor | 0 (the inventory reads the ALCops release tag, #71) |
+| `docs` refreshed | 0 |
 | default severity or enablement changed | 0 |
-| new ids | 0 |
+| new ids, prerelease packages only | 3: AL0935, AL0936, AC0036 |
 
 The catalog is org-owned: an update from the template never overwrites it, so the seed matters for new repositories only. The engine regenerates it on every run of `Build-Template.ps1`.
 

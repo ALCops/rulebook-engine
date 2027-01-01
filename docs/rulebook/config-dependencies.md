@@ -58,4 +58,4 @@ CM0001 reports an `alcops.json` that cannot be loaded and is `Warning` at every 
 
 ## 4. XLIFF translation files
 
-AS0057, AS0087, AS0125 and LC0091 read the `Translations/*.xlf` files of the project and are silent without them. The compiler warnings AL0472, AL0473, AL0479, AL1029 and AL1030 report problems inside those files and are relaxed to `Info` in the `CI` stage (`stages/ci.json`) because a translation round-trip is usually a separate process from the code change.
+AS0057, AS0087, AS0125, LC0091 and PC0039 read the `Translations/*.xlf` files of the project and are silent without them. The compiler warnings AL0472, AL0473, AL0479, AL1029 and AL1030 report problems inside those files and are relaxed to `Info` in the `CI` stage (`stages/ci.json`) because a translation round-trip is usually a separate process from the code change; LC0091 and PC0039 are relaxed for the same reason.

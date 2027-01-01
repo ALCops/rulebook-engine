@@ -57,7 +57,7 @@ AfterAll {
 Describe 'Catalog file' {
     It 'round trips the seed catalog of template/ byte for byte' {
         $catalog = Read-CatalogFile -Path $seedPath
-        $catalog.Entries.Count | Should-Be 628
+        $catalog.Entries.Count | Should-Be 634
         $text = ConvertTo-CatalogJson -Entries (Get-SortedCatalogEntry -Catalog $catalog) -Schema $catalog.Schema
         $text | Should-Be ([System.IO.File]::ReadAllText($seedPath, $utf8))
     }

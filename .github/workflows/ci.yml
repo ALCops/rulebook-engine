@@ -195,7 +195,7 @@ jobs:
           # The site data: every rule with its 12 cells, the issue form, the user page of the template ref the engine
           # main maps to (preview), no override justification (site.includeJustifications is false).
           $data = Get-Content -LiteralPath (Join-Path $env:STAGING_PATH 'rulebook.json') -Raw | ConvertFrom-Json -AsHashtable
-          if (@($data['rules']).Count -ne 628) { $failures.Add("rulebook.json has $(@($data['rules']).Count) rules, expected 628") }
+          if (@($data['rules']).Count -ne 634) { $failures.Add("rulebook.json has $(@($data['rules']).Count) rules, expected 634") }
           $short = @($data['rules'] | Where-Object { $_['cells'].Count -ne 12 })
           if ($short.Count -gt 0) { $failures.Add("$($short.Count) rules of rulebook.json do not have 12 cells") }
           if ($data['issueTemplate'] -cne 'rulebook-change.yml') { $failures.Add("rulebook.json has issueTemplate '$($data['issueTemplate'])'") }
@@ -212,8 +212,8 @@ jobs:
           $grid = Get-Content -LiteralPath (Join-Path $env:STAGING_PATH 'stages' 'default' 'index.html') -Raw
           if (-not $grid.Contains('data-rulebook-matrix="default"')) { $failures.Add('stages/default/index.html has no data-rulebook-matrix="default"') }
           $rows = [regex]::Matches($grid, '<tr data-id=').Count
-          if ($rows -ne 628) { $failures.Add("stages/default/index.html has $rows rule rows, expected 628") }
-          $pages = @{ stages = 3; levels = 4; rules = 628 }
+          if ($rows -ne 634) { $failures.Add("stages/default/index.html has $rows rule rows, expected 634") }
+          $pages = @{ stages = 3; levels = 4; rules = 634 }
           foreach ($folder in $pages.Keys) {
             $count = @(Get-ChildItem -LiteralPath (Join-Path $env:STAGING_PATH $folder) -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'index.html') -PathType Leaf }).Count
             if ($count -ne $pages[$folder]) { $failures.Add("$folder/ has $count pages, expected $($pages[$folder])") }

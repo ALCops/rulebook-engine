@@ -25,7 +25,7 @@ Design of the dashboard an organization gets with its rulebook repository: a Hug
 
 ## 1. Problem and constraints
 
-An organization edits its rulebook through JSON files: `overrides.json`, the quarantine files, `Rulebook-Settings.json`. Engineers manage; a team lead or consultant who owns the rulebook does not want to hand-edit JSON. The wish is a dashboard over the matrix (628 ids in the shipped set, 4 levels, 3 stages, 12 endpoints) where a maintainer clicks a cell and the change lands in the repository.
+An organization edits its rulebook through JSON files: `overrides.json`, the quarantine files, `Rulebook-Settings.json`. Engineers manage; a team lead or consultant who owns the rulebook does not want to hand-edit JSON. The wish is a dashboard over the matrix (634 ids in the shipped set, 4 levels, 3 stages, 12 endpoints) where a maintainer clicks a cell and the change lands in the repository.
 
 Constraints, in priority order:
 
@@ -177,7 +177,7 @@ The site is meaningful for `publish.target: pages` and for `azure-blob` with sta
 
 Hugo renders every grid and page as static HTML; without JavaScript the pages are complete and the filters, the popover, the cart and the copy buttons stay hidden. The before and after come from the data file and nothing else: a `set` shows the chosen action on every matching cell, a `remove` the `fallback` of every cell whose `override` is the index of the removed entry, a `release` the `fallback` of the stage's quarantine cells. The cart repeats no precedence rule. Known limit: after a `set` is widened to every level or stage, a more specific override that already decides a cell still wins there; the cart shows the chosen action, and the pull request of the apply workflow (WP15) is authoritative.
 
-Sizes of the shipped template before the shell of #138 (628 rules, four levels, three stages; local build with Hugo 0.165.0, CI prints them for every run in the job summary of `publish-action`): about 0.59 MB for `/` and each stage page (0.65 MB for `vnext`), about 11 KB for `setup/`, 14 KB to 143 KB per level page, 7.4 KB to 8.8 KB per rule page, 7.7 MB of HTML in 637 pages, built in under half a second. Since the help page of #143 the shipped template builds 638 pages (the fixture 40: stages + levels + rules + 3, pinned by `tests/Rulebook.Template.Tests.ps1`).
+Sizes of the shipped template before the shell of #138 (628 rules, four levels, three stages; local build with Hugo 0.165.0, CI prints them for every run in the job summary of `publish-action`): about 0.59 MB for `/` and each stage page (0.65 MB for `vnext`), about 11 KB for `setup/`, 14 KB to 143 KB per level page, 7.4 KB to 8.8 KB per rule page, 7.7 MB of HTML in 637 pages, built in under half a second. Since the help page of #143 the shipped template builds stages + levels + rules + 3 pages, 644 with 634 rules (the fixture 40, pinned by `tests/Rulebook.Template.Tests.ps1`).
 
 ### WP16 design notes and what shipped
 
@@ -312,7 +312,7 @@ Rules:
 - An override cell also has `override`, the index of the winning entry in `overrides` (the order of `overrides.json`), and `fallback` and `fallbackSource`, the action and source the cell would have without that entry. A quarantine cell has `fallback` and `fallbackSource` without the quarantine. Both are computed by `Get-EffectiveAction` with that one input left out, so the cart shows the after of a `remove` or a `release` without repeating the precedence in the browser. The fallback of an override cell can itself come from a lower-precedence override (`fallbackSource: override`); no index is written for that one, and the cart treats it like any other fallback. Twins, stage, level and default cells have no fallback.
 - `justifications` carries the level and stage justifications of the id from the files, keyed by source token (`level:<slug>` of the file that sets the id, `stage:<slug>`), so a cell finds its own by `source`. They are public already (the engine repository is public, and an organization's own level and stage files are part of its rulebook) and are always written, `{}` when there is none.
 - `overrides[]` repeats `overrides.json` in file order; `quarantine` has one array per settings stage in the order of its `quarantine.<stage>.json` (the stage summaries sort their quarantine ids by the id key instead), empty arrays written, and is always written one stage per line, as `docs` is one link per line. `overrides[].justification` and `quarantine.<stage>[].justification` are written only when `site.includeJustifications` is the boolean `true` (D36).
-- Writer: two-space indent, LF, no BOM; an object whose values are scalars or arrays of scalars (a cell, a counts row, an entry, an override) and an array of scalars on one line. The text is byte-stable: the same inputs give the same bytes apart from `generatedAt`. Size: about 1.2 MB for the 628 ids of the shipped template with 12 cells each.
+- Writer: two-space indent, LF, no BOM; an object whose values are scalars or arrays of scalars (a cell, a counts row, an entry, an override) and an array of scalars on one line. The text is byte-stable: the same inputs give the same bytes apart from `generatedAt`. Size: about 1.2 MB for the 634 ids of the shipped template with 12 cells each.
 
 ## 6. Change set
 

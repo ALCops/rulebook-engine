@@ -3014,6 +3014,24 @@
     "ladder": "None/Info/Warning/Warning",
     "justification": "A path that falls through returns an implicit default and can hide a logic bug; advisory, a gate from Strict."
   },
+  "PC0039": {
+    "ladder": "None/Warning/Warning/Warning",
+    "justification": "The compiler skips a translation file with malformed XML, so that language shows source text; a user-facing defect, Warning from Recommended like AL1026.",
+    "stages": {
+      "ci": {
+        "action": "Info",
+        "justification": "The translation file often comes from a translation round trip outside the code change; CI advises instead of blocking, like AL1026."
+      }
+    }
+  },
+  "PC0040": {
+    "ladder": "None/Warning/Warning/Warning",
+    "justification": "A write inside a TryFunction stays in the database when the error is caught, which can leave half-finished data; a likely bug, Warning from Recommended."
+  },
+  "PC0041": {
+    "ladder": "None/None/None/Info",
+    "justification": "Opt-in review aid that lists every call in a TryFunction that might write, without reading the called method; Info in Complete only."
+  },
   "AC0000": {
     "ladder": "Info/Info/Info/Info",
     "justification": "Reports that an analyzer crashed, not a defect in the code; always visible, never blocking."
@@ -3153,6 +3171,10 @@
   "AC0034": {
     "ladder": "None/None/None/Info",
     "justification": "Advice that the app carries its own Telemetry Logger instead of relying on another app of the publisher; ALCops makes it opt-in upstream, Info in Complete only."
+  },
+  "AC0035": {
+    "ladder": "None/Info/Warning/Warning",
+    "justification": "Requests through the default handler run under the System Application's HTTP permission and telemetry, not the app's; design advice, a gate from Strict."
   },
   "LC0000": {
     "ladder": "Info/Info/Info/Info",
@@ -3344,6 +3366,10 @@
     "ladder": "None/None/None/Info",
     "justification": "Opt-in documentation for internal events; Info in Complete only."
   },
+  "DC0011": {
+    "ladder": "None/Info/Warning/Warning",
+    "justification": "A suppressed warning without a reason leaves the next reader guessing between a false positive and a shortcut; advisory, a gate from Strict."
+  },
   "FC0000": {
     "ladder": "Info/Info/Info/Info",
     "justification": "The only sign that the formatting analyzer crashed and skipped code; visible at every level, never blocking."
@@ -3376,6 +3402,10 @@
     "ladder": "None/None/None/Info",
     "justification": "Blank lines between statement blocks are an opt-in layout preference; Info in Complete only.",
     "dr": "DR-007"
+  },
+  "FC0008": {
+    "ladder": "None/None/Warning/Warning",
+    "justification": "Code after then or begin on the same line is layout only, and the rule fires on every one-line guard with exit; floods legacy code, so a gate from Strict."
   },
   "TA0000": {
     "ladder": "Info/Info/Info/Info",

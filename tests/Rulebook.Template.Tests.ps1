@@ -710,7 +710,7 @@ Describe 'Build-Template.ps1' {
 
     It 'pins the page count of the site to stages + levels + rules + 3 on the site data fixture (#124)' {
         # One page per stage, level and rule, plus setup/, how-it-works/ (#143) and the home page; Rulebook.Site.Tests.ps1
-        # and Publish.Action.Tests.ps1 assert the built count (40 for the fixture, 638 for template/).
+        # and Publish.Action.Tests.ps1 assert the built count (40 for the fixture, 644 for template/).
         $data = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures' 'site-data' 'rulebook.json') -Raw | ConvertFrom-Json -AsHashtable
         (@($data['stages']).Count + @($data['levels']).Count + @($data['rules']).Count + 3) | Should-Be 40
     }

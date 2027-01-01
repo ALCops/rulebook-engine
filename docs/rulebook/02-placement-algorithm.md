@@ -30,7 +30,7 @@ Placed ids per decision record. DR-022 is the per-rule review itself; an older r
 | DR-019 | 16 |
 | DR-020 | 12 |
 | DR-021 | 2 |
-| DR-022 | 376 |
+| DR-022 | 382 |
 
 ## 3. Level and severity intent
 

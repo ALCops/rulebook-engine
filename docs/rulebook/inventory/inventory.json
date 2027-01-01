@@ -8370,6 +8370,55 @@
     "config": "-"
   },
   {
+    "id": "PC0039",
+    "prefix": "PC",
+    "analyzer": "PlatformCop",
+    "symbol": "TranslationFilesMustBeWellFormed",
+    "title": "Translation files must be well-formed",
+    "category": "Usage",
+    "default": "Warning",
+    "enabled": true,
+    "flags": [
+      "complements:AL1026"
+    ],
+    "since": "stable",
+    "docs": "https://alcops.dev/docs/analyzers/platformcop/pc0039/",
+    "family": "general",
+    "config": "xliff"
+  },
+  {
+    "id": "PC0040",
+    "prefix": "PC",
+    "analyzer": "PlatformCop",
+    "symbol": "TryFunctionDatabaseWrite",
+    "title": "TryFunction database write is not rolled back",
+    "category": "Usage",
+    "default": "Warning",
+    "enabled": true,
+    "flags": [
+      "complements:AA0475"
+    ],
+    "since": "stable",
+    "docs": "https://alcops.dev/docs/analyzers/platformcop/pc0040/",
+    "family": "general",
+    "config": "-"
+  },
+  {
+    "id": "PC0041",
+    "prefix": "PC",
+    "analyzer": "PlatformCop",
+    "symbol": "TryFunctionPotentialDatabaseWrite",
+    "title": "Call may write to the database inside a TryFunction",
+    "category": "Usage",
+    "default": "Info",
+    "enabled": false,
+    "flags": [],
+    "since": "stable",
+    "docs": "https://alcops.dev/docs/analyzers/platformcop/pc0041/",
+    "family": "general",
+    "config": "-"
+  },
+  {
     "id": "AC0000",
     "prefix": "AC",
     "analyzer": "ApplicationCop",
@@ -8876,10 +8925,10 @@
     "prefix": "AC",
     "analyzer": "ApplicationCop",
     "symbol": "RestClientRequiresHttpClientHandler",
-    "title": "Rest Client requires an Http Client Handler implementation",
+    "title": "Send Rest Client requests through an Http Client Handler in this app",
     "category": "Design",
-    "default": "Warning",
-    "enabled": true,
+    "default": "Info",
+    "enabled": false,
     "flags": [],
     "since": "stable",
     "docs": "https://alcops.dev/docs/analyzers/applicationcop/ac0033/",
@@ -8891,13 +8940,28 @@
     "prefix": "AC",
     "analyzer": "ApplicationCop",
     "symbol": "TelemetryRequiresTelemetryLogger",
-    "title": "Telemetry requires a Telemetry Logger implementation",
+    "title": "Register a Telemetry Logger in this app",
+    "category": "Design",
+    "default": "Info",
+    "enabled": false,
+    "flags": [],
+    "since": "stable",
+    "docs": "https://alcops.dev/docs/analyzers/applicationcop/ac0034/",
+    "family": "general",
+    "config": "-"
+  },
+  {
+    "id": "AC0035",
+    "prefix": "AC",
+    "analyzer": "ApplicationCop",
+    "symbol": "RestClientInitializeWithHttpClientHandler",
+    "title": "Rest Client variable is not initialized with a custom Http Client Handler",
     "category": "Design",
     "default": "Warning",
     "enabled": true,
     "flags": [],
     "since": "stable",
-    "docs": "https://alcops.dev/docs/analyzers/applicationcop/ac0034/",
+    "docs": "https://alcops.dev/docs/analyzers/applicationcop/ac0035/",
     "family": "general",
     "config": "-"
   },
@@ -9587,6 +9651,21 @@
     "config": "-"
   },
   {
+    "id": "DC0011",
+    "prefix": "DC",
+    "analyzer": "DocumentationCop",
+    "symbol": "PragmaDisableRequiresComment",
+    "title": "Pragma that disables warnings should have a comment explaining why",
+    "category": "Style",
+    "default": "Info",
+    "enabled": true,
+    "flags": [],
+    "since": "stable",
+    "docs": "https://alcops.dev/docs/analyzers/documentationcop/dc0011/",
+    "family": "general",
+    "config": "-"
+  },
+  {
     "id": "FC0000",
     "prefix": "FC",
     "analyzer": "FormattingCop",
@@ -9711,6 +9790,21 @@
     "config": "alcops.json:StatementBlockSpacing"
   },
   {
+    "id": "FC0008",
+    "prefix": "FC",
+    "analyzer": "FormattingCop",
+    "symbol": "KeywordShouldEndLine",
+    "title": "The 'then' and 'begin' keywords should end the line",
+    "category": "Style",
+    "default": "Warning",
+    "enabled": true,
+    "flags": [],
+    "since": "stable",
+    "docs": "https://alcops.dev/docs/analyzers/formattingcop/fc0008/",
+    "family": "general",
+    "config": "-"
+  },
+  {
     "id": "TA0000",
     "prefix": "TA",
     "analyzer": "TestAutomationCop",
@@ -9721,7 +9815,7 @@
     "enabled": true,
     "flags": [],
     "since": "stable",
-    "docs": "https://alcops.dev/docs/analyzers/testautomationCop/ta0000/",
+    "docs": "https://alcops.dev/docs/analyzers/testautomationcop/ta0000/",
     "family": "internal",
     "config": "-"
   },
@@ -9736,7 +9830,7 @@
     "enabled": true,
     "flags": [],
     "since": "stable",
-    "docs": "https://alcops.dev/docs/analyzers/testautomationCop/ta0001/",
+    "docs": "https://alcops.dev/docs/analyzers/testautomationcop/ta0001/",
     "family": "general",
     "config": "-"
   },
@@ -9751,7 +9845,7 @@
     "enabled": true,
     "flags": [],
     "since": "stable",
-    "docs": "https://alcops.dev/docs/analyzers/testautomationCop/ta0002/",
+    "docs": "https://alcops.dev/docs/analyzers/testautomationcop/ta0002/",
     "family": "general",
     "config": "-"
   },
