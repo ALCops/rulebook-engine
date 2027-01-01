@@ -17,6 +17,8 @@ BeforeAll {
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Template.psd1') -Force
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.GitHub.psd1') -Force
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Update.psd1') -Force
+    # Without -Force: the instance the modules above loaded, for the Invoke-Git mocks that run the real one.
+    Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Common.psd1')
     $script:templates = Join-Path $PSScriptRoot 'fixtures' 'templates'
     $script:v1 = Join-Path $templates 'v1'
     $script:v2 = Join-Path $templates 'v2'
@@ -1385,6 +1387,39 @@ Describe 'Publish-RulebookUpdate against a bare repository' -Skip:$gitMissing {
         $caught | Should-NotBeNull
         $caught.Exception.Data['Stage'] | Should-Be 'push'
         $caught.Exception.Data['FallbackReason'] | Should-BeLikeString '*every branch is protected*'
+    }
+
+    It 'writes into the folder of a nested rulebook, its prefix read through Invoke-Git' {
+        # A relative -RepositoryRoot counts from the PowerShell location; the folder name proves the UTF-8 decoding.
+        $folder = "r$([char]0xE8)gles"
+        $mono = Get-TestFolder
+        Copy-FixtureTree -Source $orgFixture -Destination (Join-Path $mono $folder)
+        $bare = New-BareFixtureRepo -Source $mono -Destination (Join-Path (Get-TestFolder) 'origin.git')
+        $script:originSha = (& git -C $bare rev-parse refs/heads/main).Trim()
+        $null = New-FixtureGitRepo -Root $mono
+        Mock Invoke-Git -ModuleName Rulebook.Update { Rulebook.Common\Invoke-Git -Root $Root -Arguments $Arguments }
+        Push-Location -LiteralPath $mono
+        try {
+            $result = Publish-RulebookUpdate -Plan $plan -Repository 'Contoso/rulebook' -Token 'ghs_x' -UpdateBranch 'main' -Now $now -RemoteUrl $bare -RepositoryRoot $folder -WorkPath (Get-TestFolder)
+        } finally {
+            Pop-Location
+        }
+        $check = Get-TestFolder
+        $null = Invoke-FixtureGit -Root $TestDrive -Arguments @('clone', '-q', '--branch', $result.Branch, $bare, $check)
+        @(Get-ChildItem -LiteralPath $check -Name) | Should-BeCollection @($folder)
+        foreach ($change in $plan.Changes | Where-Object Change -NE 'deleted') {
+            [System.Convert]::ToHexString([System.IO.File]::ReadAllBytes((Join-Path $check $folder $change.File))) | Should-Be ([System.Convert]::ToHexString([byte[]]$change.Bytes)) -Because $change.File
+        }
+        Should-Invoke Invoke-Git -ModuleName Rulebook.Update -Times 1 -Exactly -ParameterFilter { [System.IO.Path]::IsPathFullyQualified($Root) -and ($Arguments -join ' ') -ceq 'rev-parse --show-prefix' }
+    }
+
+    It 'takes the repository root as the rulebook without git' {
+        $bare = New-Origin
+        Mock Get-Command -ModuleName Rulebook.Update -ParameterFilter { $Name -eq 'git' } { }
+        Mock Invoke-Git -ModuleName Rulebook.Update { throw 'must not run git' }
+        $result = Publish-RulebookUpdate -Plan $plan -Repository 'Contoso/rulebook' -Token 'ghs_x' -UpdateBranch 'main' -Now $now -RemoteUrl $bare -RepositoryRoot (Get-TestFolder) -WorkPath (Get-TestFolder)
+        $result.Result | Should-Be 'pull-request'
+        Should-Invoke Invoke-Git -ModuleName Rulebook.Update -Times 0 -Exactly
     }
 
     It 'refuses an invalid plan before anything else' {

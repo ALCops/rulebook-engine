@@ -8,6 +8,7 @@
 # open one), or pushes a direct commit. Contract: docs/reference/scan-mechanics.md. Design: docs/ARCHITECTURE.md 7.4.
 
 Set-StrictMode -Version 3.0
+Import-Module (Join-Path $PSScriptRoot 'Rulebook.Common.psd1')
 Import-Module (Join-Path $PSScriptRoot 'Rulebook.Generate.psd1')
 Import-Module (Join-Path $PSScriptRoot 'Rulebook.Validate.psd1')
 Import-Module (Join-Path $PSScriptRoot 'Rulebook.GitHub.psd1')
@@ -186,9 +187,9 @@ function Get-RulebookScanPlan {
     $plan.Policy = Get-QuarantinePolicy -Settings $settings
 
     # The checkout the plan reads; Publish-RulebookScan refuses a base branch that moved since (plan section 2).
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        $head = & git -C $root rev-parse HEAD 2>$null
-        if ($LASTEXITCODE -eq 0 -and ([string]$head).Trim() -match '^[0-9a-f]{40}$') { $plan.HeadSha = ([string]$head).Trim() }
+    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+        $head = Invoke-Git -Root $root -Arguments @('rev-parse', 'HEAD')
+        if ($head.ExitCode -eq 0 -and $head.Output.Trim() -match '^[0-9a-f]{40}$') { $plan.HeadSha = $head.Output.Trim() }
     }
     $stage = 'error'
     try {
@@ -729,9 +730,10 @@ function Publish-RulebookScan {
 
     # The rulebook may sit in a folder of a bigger repository; the plan's paths are relative to that folder.
     $prefix = ''
-    if ($RepositoryRoot -and (Get-Command git -ErrorAction SilentlyContinue)) {
-        $show = & git -C $RepositoryRoot rev-parse --show-prefix 2>$null
-        if ($LASTEXITCODE -eq 0 -and $show) { $prefix = ([string]$show).Trim() }
+    if ($RepositoryRoot -and (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
+        # A relative root is relative to the PowerShell location; the git process starts in the process directory.
+        $show = Invoke-Git -Root $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RepositoryRoot) -Arguments @('rev-parse', '--show-prefix')
+        if ($show.ExitCode -eq 0) { $prefix = $show.Output.Trim() }
     }
     try {
         $clone = New-GitHubClone -RemoteUrl $RemoteUrl -Branch $BaseBranch -Path (Join-Path $WorkPath 'clone') -Token $Token -Actor $Actor
