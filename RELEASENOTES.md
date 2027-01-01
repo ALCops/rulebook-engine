@@ -2,6 +2,7 @@
 
 ## v1.0.0-beta.11
 
+- Init script: `-RefreshInclude` rewrites only `includedRuleSets` of the `.rulebook` files of an AL project and keeps the project exceptions in `rules`, for a change of level or `baseUrl`; `-WhatIf` lists what would be written without writing. `Get-RulebookSkeletons.ps1` without the new switches behaves as before, except that the message about existing files now names `-RefreshInclude`; the result objects get an `Action` property (`Written`, `Refreshed` or `Unchanged`) ([#64](https://github.com/ALCops/rulebook-engine/issues/64))
 - Engine: a board loop skill (`.claude/skills/board-loop/`) that works through the Rulebook v1 board unattended, one issue per tick with an executor, an automated review and a squash merge, and files what it cannot settle as issues for the maintainer; a `CLAUDE.md` with the sibling layout and the conventions ([#169](https://github.com/ALCops/rulebook-engine/pull/169))
 - Skeletons: no empty rules array, so VS Code shows no AL extension schema warning on a new `.rulebook` file; `skeletons/` changes, so the update pull request regenerates every skeleton, and files already in your AL projects stay valid ([#171](https://github.com/ALCops/rulebook-engine/pull/171))
 - Engine: Dependabot keeps the template's workflow action tags current, and the Template suite fails when they differ from the engine's ([#173](https://github.com/ALCops/rulebook-engine/pull/173))
