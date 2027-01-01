@@ -15,6 +15,8 @@ BeforeAll {
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Quarantine.psd1') -Force
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.GitHub.psd1') -Force
     Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Scan.psd1') -Force
+    # Without -Force: the instance the modules above loaded, for the Invoke-Git mocks that run the real one.
+    Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Common.psd1')
     $script:tools = 'microsoft.dynamics.businesscentral.development.tools'
     $script:alcops = 'alcops.analyzers'
     $script:now = [System.DateTimeOffset]::new(2026, 10, 8, 4, 17, 31, [System.TimeSpan]::Zero)
@@ -95,6 +97,26 @@ Describe 'Get-RulebookScanPlan, first run' {
             "$alcops prerelease 1.4.0-beta.1"
         )
         @($first.Scanned | Where-Object PackageId -EQ $alcops | ForEach-Object { $_.Extraction.HostVersion }) | Should-BeCollection @('18.0.43.1464', '30.0.42.60748-beta')
+    }
+
+    It 'records the checked-out commit through Invoke-Git' -Skip:$gitMissing {
+        Mock Invoke-Git -ModuleName Rulebook.Scan { Rulebook.Common\Invoke-Git -Root $Root -Arguments $Arguments }
+        $repository = New-Org
+        $sha = New-FixtureGitRepo -Root $repository
+        # No feed: the plan stops at the NuGet stage, after the commit is read.
+        (Get-Plan -Root $repository -Source (Join-Path $TestDrive 'no-feed')).HeadSha | Should-Be $sha
+        Should-Invoke Invoke-Git -ModuleName Rulebook.Scan -Times 1 -Exactly -ParameterFilter { $Root -eq $repository -and ($Arguments -join ' ') -ceq 'rev-parse HEAD' }
+    }
+
+    It 'records no commit without git, and none for a folder that is not a repository' {
+        $repository = New-Org
+        (Get-Plan -Root $repository -Source (Join-Path $TestDrive 'no-feed')).HeadSha | Should-BeNull
+        Mock Get-Command -ModuleName Rulebook.Scan -ParameterFilter { $Name -eq 'git' } { }
+        Mock Invoke-Git -ModuleName Rulebook.Scan { throw 'must not run git' }
+        $plan = Get-Plan -Root $repository -Source (Join-Path $TestDrive 'no-feed')
+        $plan.HeadSha | Should-BeNull
+        $plan.Failure | Should-Be 'nuget'
+        Should-Invoke Invoke-Git -ModuleName Rulebook.Scan -Times 0 -Exactly
     }
 
     It 'quarantines new stable ids in stages and new prerelease ids in prereleaseStages' {
@@ -433,6 +455,38 @@ Describe 'Publish-RulebookScan against a bare repository' -Skip:$gitMissing {
         $caught.Exception.Message | Should-Be "The base branch moved during the scan (main $($sha.Substring(0, 7)) is now $($moved.Substring(0, 7))); nothing was pushed, the next run will pick it up."
         $caught.Exception.Data['Reason'] | Should-Be 'base-moved'
         (& git -C $bare branch --list 'scan-diagnostics/*') | Should-BeNull
+    }
+
+    It 'writes into the folder of a nested rulebook, its prefix read through Invoke-Git' {
+        # A relative -RepositoryRoot counts from the PowerShell location; the folder name proves the UTF-8 decoding.
+        $folder = "r$([char]0xE8)gles"
+        $mono = Get-TestFolder
+        Copy-FixtureTree -Source $org -Destination (Join-Path $mono $folder)
+        $bare = New-BareFixtureRepo -Source $mono -Destination (Join-Path (Get-TestFolder) 'origin.git')
+        $null = New-FixtureGitRepo -Root $mono
+        Mock Invoke-Git -ModuleName Rulebook.Scan { Rulebook.Common\Invoke-Git -Root $Root -Arguments $Arguments }
+        Push-Location -LiteralPath $mono
+        try {
+            $result = Publish-RulebookScan -Plan $plan -Repository 'Contoso/rulebook' -Token 'ghs_x' -BaseBranch 'main' -RemoteUrl $bare -RepositoryRoot $folder -WorkPath (Get-TestFolder)
+        } finally {
+            Pop-Location
+        }
+        $check = Get-TestFolder
+        $null = Invoke-FixtureGit -Root $TestDrive -Arguments @('clone', '-q', '--branch', $result.Branch, $bare, $check)
+        @(Get-ChildItem -LiteralPath $check -Name) | Should-BeCollection @($folder)
+        foreach ($change in $plan.Changes | Where-Object Change -NE 'deleted') {
+            [System.Convert]::ToHexString([System.IO.File]::ReadAllBytes((Join-Path $check $folder $change.File))) | Should-Be ([System.Convert]::ToHexString([byte[]]$change.Bytes)) -Because $change.File
+        }
+        Should-Invoke Invoke-Git -ModuleName Rulebook.Scan -Times 1 -Exactly -ParameterFilter { [System.IO.Path]::IsPathFullyQualified($Root) -and ($Arguments -join ' ') -ceq 'rev-parse --show-prefix' }
+    }
+
+    It 'takes the repository root as the rulebook without git' {
+        $bare = New-BareFixtureRepo -Source $org -Destination (Join-Path (Get-TestFolder) 'origin.git')
+        Mock Get-Command -ModuleName Rulebook.Scan -ParameterFilter { $Name -eq 'git' } { }
+        Mock Invoke-Git -ModuleName Rulebook.Scan { throw 'must not run git' }
+        $result = Publish-RulebookScan -Plan $plan -Repository 'Contoso/rulebook' -Token 'ghs_x' -BaseBranch 'main' -RemoteUrl $bare -RepositoryRoot (Get-TestFolder) -WorkPath (Get-TestFolder)
+        $result.Result | Should-Be 'pull-request'
+        Should-Invoke Invoke-Git -ModuleName Rulebook.Scan -Times 0 -Exactly
     }
 
     It 'refuses an invalid or nothing-new plan' {
