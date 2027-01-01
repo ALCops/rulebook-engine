@@ -6,26 +6,30 @@
 .DESCRIPTION
   Sources (sibling repos of rulebook-engine):
     ../nav-sdk-source   decompiled Microsoft.Dynamics.BusinessCentral.Development.Tools
-    ../Analyzers        ALCops analyzers
+    ../Analyzers        ALCops analyzers, read from git at the release tag -AnalyzersTag and never from the working
+                        tree, so the titles, defaults and docs links are those of the released package (#71)
   This script is the refresh procedure described in docs/rulebook/versions.md. It only reads the sources.
   Hand-maintained columns (Family, Config, extra Flags) are merged from docs/rulebook/inventory/annotations.json
-  so a refresh never loses a judgment. The id order (Get-DiagnosticSortKey) comes from modules/Rulebook.Generate.
+  so a refresh never loses a judgment. The id order (Get-DiagnosticSortKey) comes from modules/Rulebook.Generate,
+  the git call (Invoke-Git, UTF-8 whatever the console code page) from modules/Rulebook.Common.
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$SdkRoot = (Join-Path $PSScriptRoot '..' '..' '..' 'nav-sdk-source'),
     [string]$AnalyzersRoot = (Join-Path $PSScriptRoot '..' '..' '..' 'Analyzers'),
     [string]$OutDir = (Join-Path $PSScriptRoot '..' '..' 'docs' 'rulebook' 'inventory'),
-    [string]$StableTag = 'v18.0.41.62505'
+    [string]$StableTag = 'v18.0.41.62505',
+    [string]$AnalyzersTag = 'v1.4.1'
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Rulebook.Generate.psd1') -Function Get-DiagnosticSortKey -Force
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Rulebook.Common.psd1') -Function Invoke-Git -Force
 $SdkRoot = (Resolve-Path $SdkRoot).Path
 $AnalyzersRoot = (Resolve-Path $AnalyzersRoot).Path
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-function Read-Resx([string]$path) {
-    $xml = [xml](Get-Content -Raw -LiteralPath $path)
+function ConvertFrom-Resx([string]$text) {
+    $xml = [xml]$text
     $map = @{}
     foreach ($d in $xml.root.data) { $map[[string]$d.name] = [string]$d.value }
     return $map
@@ -35,10 +39,17 @@ function Clean([string]$s) {
     return ($s -replace '\s+', ' ' -replace '\|', '\|').Trim()
 }
 function Get-GitFile([string]$repo, [string]$ref, [string]$relPath) {
-    $p = $relPath -replace '\\', '/'
-    $out = & git -C $repo show "${ref}:${p}" 2>$null
-    if ($LASTEXITCODE -ne 0) { return $null }
-    return ($out -join "`n")
+    $result = Invoke-Git -Root $repo -Arguments @('show', "${ref}:$($relPath -replace '\\', '/')")
+    if ($result.ExitCode -ne 0) { return $null }
+    return $result.Output
+}
+function Get-AnalyzersFile([string]$relPath) {
+    $text = Get-GitFile $AnalyzersRoot "refs/tags/$AnalyzersTag" $relPath
+    if (-not $text) { throw "$relPath does not exist at tag $AnalyzersTag of $AnalyzersRoot" }
+    return $text
+}
+if ((Invoke-Git -Root $AnalyzersRoot -Arguments @('rev-parse', '--verify', '--quiet', "refs/tags/$AnalyzersTag")).ExitCode -ne 0) {
+    throw "$AnalyzersRoot has no tag $AnalyzersTag; fetch its tags (git -C <path> fetch --tags) or pass -AnalyzersTag"
 }
 
 $rows = [System.Collections.Generic.List[object]]::new()
@@ -47,7 +58,7 @@ $rows = [System.Collections.Generic.List[object]]::new()
 $caDir = Join-Path $SdkRoot 'Microsoft.Dynamics.Nav.CodeAnalysis' 'net10.0'
 $errorCodeCs = Get-Content -Raw (Join-Path $caDir 'Microsoft.Dynamics.Nav.CodeAnalysis' 'ErrorCode.cs')
 $errorFactsCs = Get-Content -Raw (Join-Path $caDir 'Microsoft.Dynamics.Nav.CodeAnalysis' 'ErrorFacts.cs')
-$compilerResx = Read-Resx (Join-Path $caDir 'Microsoft.Dynamics.Nav.CodeAnalysis.CompilerDiagnosticsResources.resx')
+$compilerResx = ConvertFrom-Resx (Get-Content -Raw -LiteralPath (Join-Path $caDir 'Microsoft.Dynamics.Nav.CodeAnalysis.CompilerDiagnosticsResources.resx'))
 
 $futureErrorBlock = [regex]::Match($errorFactsCs, 'IsWarningFutureError\(ErrorCode code\)\s*\{\s*switch \(code\)\s*\{(.*?)\}\s*\}', 'Singleline').Groups[1].Value
 $futureErrors = [regex]::Matches($futureErrorBlock, 'ErrorCode\.(WRN_ERR_\w+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
@@ -92,7 +103,7 @@ $msDescRegex = 'DiagnosticDescriptor\s+(?<sym>\w+)\s*=\s*new DiagnosticDescripto
 foreach ($cop in $msCops) {
     $descRel = "$($cop.dir)/net10.0/$($cop.dir)/DiagnosticDescriptors.cs"
     $descCs = Get-Content -Raw (Join-Path $SdkRoot $descRel)
-    $resx = Read-Resx (Join-Path $SdkRoot "$($cop.dir)/net10.0/$($cop.resx)")
+    $resx = ConvertFrom-Resx (Get-Content -Raw -LiteralPath (Join-Path $SdkRoot "$($cop.dir)/net10.0/$($cop.resx)"))
     $stableCs = Get-GitFile $SdkRoot $StableTag $descRel
     if (-not $stableCs) { $stableCs = Get-GitFile $SdkRoot $StableTag ($descRel -replace 'net10.0', 'net8.0') }
     $stableIds = @{}
@@ -123,10 +134,9 @@ $alcops = @(
     @{ prefix = 'CM'; analyzer = 'Common';            proj = 'ALCops.Common';            resx = 'ALCops.CommonAnalyzers.resx' }
 )
 foreach ($cop in $alcops) {
-    $projDir = Join-Path $AnalyzersRoot 'src' $cop.proj
-    $idsCs = Get-Content -Raw (Join-Path $projDir 'DiagnosticIds.cs')
-    $descCs = Get-Content -Raw (Join-Path $projDir 'DiagnosticDescriptors.cs')
-    $resx = Read-Resx (Join-Path $projDir $cop.resx)
+    $idsCs = Get-AnalyzersFile "src/$($cop.proj)/DiagnosticIds.cs"
+    $descCs = Get-AnalyzersFile "src/$($cop.proj)/DiagnosticDescriptors.cs"
+    $resx = ConvertFrom-Resx (Get-AnalyzersFile "src/$($cop.proj)/$($cop.resx)")
     $idMap = @{}
     foreach ($m in [regex]::Matches($idsCs, 'string\s+(\w+)\s*=\s*"([A-Z]+\d{4}i?)"')) { $idMap[$m.Groups[1].Value] = $m.Groups[2].Value }
     $helpUri = [regex]::Match($descCs, 'string\.Format\(CultureInfo\.InvariantCulture,\s*"([^"]+)"').Groups[1].Value
@@ -151,7 +161,8 @@ foreach ($cop in $alcops) {
             continue
         }
         $seen[$id] = $true
-        $docs = if ($helpUri) { $helpUri -replace '\{0\}', $id.ToLowerInvariant() } else { '' }
+        # lowercased as the scan does (Get-CatalogDocsUrl): the TestAutomationCop link says testautomationCop, a 404
+        $docs = if ($helpUri) { ($helpUri -replace '\{0\}', $id).ToLowerInvariant() } else { '' }
         $rows.Add([ordered]@{
             id = $id; prefix = $cop.prefix; analyzer = $cop.analyzer; symbol = $m.Groups['sym'].Value
             title = Clean $resx[$titleKey]; category = $cat; default = $sev; enabled = $enabled; flags = $flags; since = 'stable'
