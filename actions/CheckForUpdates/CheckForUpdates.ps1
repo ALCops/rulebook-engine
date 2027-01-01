@@ -77,28 +77,20 @@ $template = $null
 $updatesAvailable = $false
 $summaryMessage = $null
 $failed = $false
-$secretName = 'GHTOKENWORKFLOW'
 
 try {
     $root = (Resolve-Path -LiteralPath $RepositoryRoot -ErrorAction Stop).ProviderPath
     $workspace = if ([string]::IsNullOrEmpty($WorkspaceRoot)) { $root } else { (Resolve-Path -LiteralPath $WorkspaceRoot -ErrorAction Stop).ProviderPath }
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $settingsFile = Join-Path $root '.github' 'Rulebook-Settings.json'
-    $settings = $null
-    if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
-        try { $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { $settings = $null }
-    }
-    $setting = { param([string[]]$Path) $value = $settings; foreach ($key in $Path) { if ($value -isnot [System.Collections.IDictionary] -or -not $value.Contains($key)) { return $null }; $value = $value[$key] }; return $value }
-    # The secret name: the setting when present (an invalid one is an error in update mode, never a silent default).
-    $name = [string](& $setting 'ghTokenWorkflowSecretName')
-    $nameValid = $name -cmatch '^[A-Za-z_][A-Za-z0-9_]*$' -and $name -inotmatch '^GITHUB_'
-    if (-not [string]::IsNullOrEmpty($name) -and $nameValid) { $secretName = $name }
+    # An invalid secret name is an error in update mode, never a silent default.
+    $settings = Get-RulebookActionSettings -RepositoryRoot $root
+    $secretName = $settings.SecretName
 
     # 1. Template URL and the token guard (before any request).
-    $requested = if (-not [string]::IsNullOrWhiteSpace($TemplateUrl)) { $TemplateUrl } else { [string](& $setting 'templateUrl') }
-    if ($Update -and -not [string]::IsNullOrEmpty($name) -and -not $nameValid) {
+    $requested = if (-not [string]::IsNullOrWhiteSpace($TemplateUrl)) { $TemplateUrl } else { $settings.TemplateUrl }
+    if ($Update -and $null -ne $settings.SecretNameError) {
         Add-Failure -Context $ctx -Kind 'token'
-        throw "ghTokenWorkflowSecretName '$name' in .github/Rulebook-Settings.json is not a valid secret name (letters, digits and underscores, not starting with a digit or GITHUB_). Read $docsUrl"
+        throw "$($settings.SecretNameError) Read $docsUrl"
     }
     if ($Update -and [string]::IsNullOrWhiteSpace($Token)) {
         Add-Failure -Context $ctx -Kind 'token'
@@ -126,8 +118,8 @@ try {
             $template = Get-RulebookTemplate -TemplatePath $TemplatePath -InstalledTemplatePath $InstalledTemplatePath -TemplateSha $TemplateSha -TemplateUrl $requested
         } else {
             $info = ConvertTo-TemplateUrl -Url $requested
-            $installedSha = [string](& $setting 'templateSha')
-            $storedUrl = [string](& $setting 'templateUrl')
+            $installedSha = $settings.TemplateSha
+            $storedUrl = $settings.TemplateUrl
             $sameTemplate = $false
             if (-not [string]::IsNullOrWhiteSpace($storedUrl)) {
                 try { $sameTemplate = (ConvertTo-TemplateUrl -Url $storedUrl).Url -ceq $info.Url } catch { $sameTemplate = $false }
@@ -183,11 +175,10 @@ try {
                 $summaryMessage = 'The updated rulebook does not validate; nothing was pushed. The findings come from the repository after the update.'
                 $failed = $true
             } else {
-                $labels = [string[]]@(& $setting 'commitOptions', 'pullRequestLabels' | Where-Object { $_ -is [string] -and $_ -ne '' })
                 try {
                     $publishParameters = @{
                         Plan = $plan; RepositoryRoot = $root; Repository = $Repository; RemoteUrl = $RemoteUrl; Token = $access.Token; UpdateBranch = $UpdateBranch
-                        DirectCommit = [bool]$DirectCommit; Actor = $Actor; Labels = $labels; TemplateRepo = $template.Repo; WorkPath = (Join-Path $WorkPath 'publish'); ApiUrl = $ApiUrl
+                        DirectCommit = [bool]$DirectCommit; Actor = $Actor; Labels = $settings.Labels; TemplateRepo = $template.Repo; WorkPath = (Join-Path $WorkPath 'publish'); ApiUrl = $ApiUrl
                     }
                     $publish = if ($null -ne $PublishCommand) { & $PublishCommand @publishParameters } else { Publish-RulebookUpdate @publishParameters }
                 } catch {
