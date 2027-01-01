@@ -43,7 +43,7 @@ The Change Rule form is a one-item client: `ConvertTo-RulebookChangeSet -RuleId 
 
 ## 2. Setting, replacing and removing an entry, releasing an id
 
-`overrides.json` is read with `Read-OverridesFile` (strings stay strings, so a justification that looks like a date is not turned into a date) and written with `ConvertTo-OverridesJson` in the template layout: `$schema`, then one entry per line in the key order `id`, `action`, `levels`, `stages`, `justification` (left out when empty), two-space indent, LF, one trailing LF, `"rules": []` when empty. `template/overrides.json` and the fixture `valid-minimal/overrides.json` round-trip byte for byte. A file that was formatted differently by hand is rewritten in this layout the first time a change writes it. The reader accepts `//` and `/* */` comments and trailing commas, as `ConvertFrom-Json` in `Rulebook.Generate` does; the writer drops them.
+`overrides.json` is read with `Read-OverridesFile` (strings stay strings, so a justification that looks like a date is not turned into a date) and written with `ConvertTo-OverridesJson` in the template layout: `$schema`, then one entry per line in the key order `id`, `action`, `levels`, `stages`, `justification` (left out when empty), two-space indent, LF, one trailing LF, `"rules": []` when empty. `template/overrides.json` and the fixture `valid-minimal/overrides.json` round-trip byte for byte. A file that was formatted differently by hand is rewritten in this layout the first time a change writes it. The reader accepts `//` and `/* */` comments and trailing commas, as `ConvertFrom-RulebookJsonText`, the reader of `Rulebook.Generate`, does; the writer drops them.
 
 | Function | Rule |
 |---|---|

@@ -119,6 +119,38 @@ Describe 'ConvertFrom-JsonElement' {
     }
 }
 
+Describe 'ConvertFrom-RulebookJsonText' {
+    It 'accepts comments and trailing commas and keeps a date-like string as text' {
+        $value = ConvertFrom-RulebookJsonText -Text ('{ // c' + "`n" + '"a": "2026-10-03T12:00:00+02:00", /* x */ }') -Path 'x.json'
+        $value | Should-HaveType ([System.Collections.Specialized.OrderedDictionary])
+        $value['a'] | Should-BeString '2026-10-03T12:00:00+02:00'
+    }
+
+    It 'keeps the last value of a repeated key and both of two keys that differ in case' {
+        $value = ConvertFrom-RulebookJsonText -Text '{ "a": 1, "b": 2, "a": 3, "A": 4 }' -Path 'x.json'
+        @($value.Keys) | Should-BeCollection @('a', 'b', 'A')
+        $value['a'] | Should-Be 3
+        $value['A'] | Should-Be 4
+    }
+
+    It 'returns a root array as an array, also with one item or none' {
+        (ConvertFrom-RulebookJsonText -Text '[1]' -Path 'x.json').GetType().IsArray | Should-BeTrue
+        (ConvertFrom-RulebookJsonText -Text '[]' -Path 'x.json').Count | Should-Be 0
+    }
+
+    It 'throws Invalid JSON with the path and without the position suffix on <Case>' -ForEach @(
+        @{ Case = 'empty text'; Text = '' }
+        @{ Case = 'a cut-off object'; Text = '{ "rules": ' }
+        @{ Case = 'single quotes'; Text = "{ 'rules': [] }" }
+        @{ Case = 'half a surrogate pair'; Text = '{ "a": "\ud800" }' }
+    ) {
+        $caught = $null
+        try { $null = ConvertFrom-RulebookJsonText -Text $Text -Path 'x.json' } catch { $caught = $_ }
+        $caught.Exception.Message | Should-MatchString '\AInvalid JSON in x\.json: \S'
+        $caught.Exception.Message | Should-NotMatchString 'LineNumber'
+    }
+}
+
 Describe 'Get-OrdinalSet' {
     It 'returns an empty set, not $null, <Case>' -ForEach @(
         @{ Case = 'without -Items'; Splat = @{} }

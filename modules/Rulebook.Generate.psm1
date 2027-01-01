@@ -26,20 +26,8 @@ function Get-Slug {
 }
 
 function ConvertTo-TextValue {
-    # ConvertFrom-Json -AsHashtable turns an ISO date-time string such as "2026-10-03T10:00:00" into a [DateTime]
-    # (pwsh 7.4 has no -DateKind). Justifications and titles are text, so such a value is formatted back,
-    # culture-free and independent of the machine's time zone: a value with an offset or Z (Local or Utc kind)
-    # as the UTC instant with Z, a value without one as written, a midnight value as the date alone.
+    # A justification or title as text; $null stays $null ([string]$null would be an empty string).
     param($Value)
-    if ($Value -is [System.DateTimeOffset]) { $Value = $Value.UtcDateTime }
-    if ($Value -is [System.DateTime]) {
-        $invariant = [System.Globalization.CultureInfo]::InvariantCulture
-        if ($Value.Kind -ne [System.DateTimeKind]::Unspecified) {
-            return $Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $invariant)
-        }
-        if ($Value.TimeOfDay -eq [System.TimeSpan]::Zero) { return $Value.ToString('yyyy-MM-dd', $invariant) }
-        return $Value.ToString('s', $invariant)
-    }
     if ($null -eq $Value) { return $null }
     return [string]$Value
 }
@@ -58,13 +46,10 @@ function Get-MemberValue {
 }
 
 function ConvertFrom-JsonText {
+    # The object of a rulebook file through the shared reader (#121); an empty text and another root throw.
     param([AllowNull()][string]$Text, [string]$Path)
     if ([string]::IsNullOrWhiteSpace($Text)) { throw "Invalid JSON in ${Path}: the file is empty" }
-    try {
-        $json = $Text | ConvertFrom-Json -AsHashtable -Depth 10 -ErrorAction Stop
-    } catch {
-        throw "Invalid JSON in ${Path}: $($_.Exception.Message)"
-    }
+    $json = ConvertFrom-RulebookJsonText -Text $Text -Path $Path
     if ($json -isnot [System.Collections.IDictionary]) { throw "Invalid JSON in ${Path}: the root is not an object" }
     return $json
 }

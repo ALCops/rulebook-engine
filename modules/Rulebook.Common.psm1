@@ -1,10 +1,11 @@
 #requires -Version 7.4
 # Rulebook.Common: the leaf helpers several engine modules share (#78): the git runner with UTF-8 output decoding and
 # a per-process environment, the ordinal collections (an insertion-ordered map and a set, both case-sensitive), the
-# JSON element reader that keeps strings as strings, the JSON schema evaluator (Test-RulebookSchema: JsonSchema.Net as
-# shipped inside pwsh, one parsed schema per file per session, D56), and the engine ref with the URL builders for the
-# schema, script and user docs URLs the engine prints or writes (D52, #63): the ref is GITHUB_ACTION_REF, else the ref
-# folder of GITHUB_ACTION_PATH, else main, so an action at @v1 names v1 URLs and engine CI and a local run name main.
+# JSON readers that keep strings as strings (an element, and the text of a rulebook file, #121), the JSON schema
+# evaluator (Test-RulebookSchema: JsonSchema.Net as shipped inside pwsh, one parsed schema per file per session, D56),
+# and the engine ref with the URL builders for the schema, script and user docs URLs the engine prints or writes (D52,
+# #63): the ref is GITHUB_ACTION_REF, else the ref folder of GITHUB_ACTION_PATH, else main, so an action at @v1 names v1
+# URLs and engine CI and a local run name main.
 # The user docs live in the template repository, whose branches differ from the engine's (D53): the engine ref is
 # mapped to a template ref first (ConvertTo-TemplateRef).
 # Imports nothing; every module that calls one of these functions imports this module itself (a nested import is not
@@ -201,28 +202,65 @@ function ConvertFrom-JsonElement {
     doubles, booleans and $null.
     .DESCRIPTION
     Strings stay strings: ConvertFrom-Json would turn an ISO date in a justification into a [DateTime] (pwsh 7.4 has
-    no -DateKind), and writing it back would change its text. Used by the readers of overrides.json, the quarantine
-    files and the change set of an issue.
+    no -DateKind), and writing it back would change its text. A key repeated in one object keeps its last value. Used
+    by ConvertFrom-RulebookJsonText and by the Rulebook.Edit readers of overrides.json and the change set of an issue.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Text.Json.JsonElement]$Element)
+    # Strings are most of a rulebook file, so both loops read them in place: a function call per value made the
+    # template catalog take 100 ms instead of 20.
+    $string = [System.Text.Json.JsonValueKind]::String
     switch ($Element.ValueKind) {
-        'Object' {
+        ([System.Text.Json.JsonValueKind]::Object) {
             $map = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
-            foreach ($property in $Element.EnumerateObject()) { $map[$property.Name] = ConvertFrom-JsonElement $property.Value }
+            foreach ($property in $Element.EnumerateObject()) {
+                $value = $property.Value
+                $map[$property.Name] = if ($value.ValueKind -eq $string) { $value.GetString() } else { ConvertFrom-JsonElement $value }
+            }
             return , $map
         }
-        'Array' {
+        ([System.Text.Json.JsonValueKind]::Array) {
             $list = [System.Collections.Generic.List[object]]::new()
-            foreach ($item in $Element.EnumerateArray()) { $list.Add((ConvertFrom-JsonElement $item)) }
+            foreach ($item in $Element.EnumerateArray()) {
+                if ($item.ValueKind -eq $string) { $list.Add($item.GetString()) } else { $list.Add((ConvertFrom-JsonElement $item)) }
+            }
             return , $list.ToArray()
         }
-        'String' { return $Element.GetString() }
-        'Number' { return $Element.GetDouble() }
-        'True' { return $true }
-        'False' { return $false }
+        $string { return $Element.GetString() }
+        ([System.Text.Json.JsonValueKind]::Number) { return $Element.GetDouble() }
+        ([System.Text.Json.JsonValueKind]::True) { return $true }
+        ([System.Text.Json.JsonValueKind]::False) { return $false }
         default { return $null }
     }
+}
+function ConvertFrom-RulebookJsonText {
+    <#
+    .SYNOPSIS
+    The text of a rulebook JSON file as PowerShell values (ConvertFrom-JsonElement); throws
+    "Invalid JSON in <Path>: <reason>".
+    .DESCRIPTION
+    The one reader of Rulebook.Generate and Rulebook.Quarantine (#121), so both agree on a file: keys match by exact
+    case, the last of a repeated key counts, and a string that looks like a date stays the text it was. Comments and
+    trailing commas are accepted; everything else is strict JSON (Validate refuses those two as well).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][string]$Path)
+    $options = [System.Text.Json.JsonDocumentOptions]::new()
+    $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Skip
+    $options.AllowTrailingCommas = $true
+    $document = $null
+    try {
+        $document = [System.Text.Json.JsonDocument]::Parse($Text, $options)
+        $value = ConvertFrom-JsonElement $document.RootElement
+    } catch {
+        # The .NET exception behind the method-call wrapper, without the position suffix of a JsonException.
+        $reason = ($_.Exception.GetBaseException().Message -replace '\s*LineNumber: \d+ \| BytePositionInLine: \d+\.\s*\z', '').Trim()
+        throw "Invalid JSON in ${Path}: $reason"
+    } finally {
+        if ($null -ne $document) { $document.Dispose() }
+    }
+    # The comma keeps PowerShell from unrolling a root array.
+    return , $value
 }
 
 function Test-RulebookSchema {
@@ -437,6 +475,6 @@ function Get-RulebookDeprecation {
 #endregion
 
 Export-ModuleMember -Function @(
-    'ConvertFrom-JsonElement', 'Get-OrdinalMap', 'Get-OrdinalSet', 'Get-RulebookDeprecation', 'Get-RulebookDocsUrl', 'Get-RulebookEngineRef', 'Get-RulebookSchemaUrl',
-    'Get-RulebookScriptUrl', 'Invoke-Git', 'Test-RulebookSchema'
+    'ConvertFrom-JsonElement', 'ConvertFrom-RulebookJsonText', 'Get-OrdinalMap', 'Get-OrdinalSet', 'Get-RulebookDeprecation', 'Get-RulebookDocsUrl',
+    'Get-RulebookEngineRef', 'Get-RulebookSchemaUrl', 'Get-RulebookScriptUrl', 'Invoke-Git', 'Test-RulebookSchema'
 )

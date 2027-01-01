@@ -20,6 +20,7 @@
 - Docs: updating.md describes the release notes section of the update pull request as the deploy writes it today ([#115](https://github.com/ALCops/rulebook-engine/issues/115))
 - Apply Rulebook Change: a note with its own ### heading, or a fenced ### Changes, is no longer cut at that line ([#119](https://github.com/ALCops/rulebook-engine/issues/119))
 - Engine: the update, scan and change actions read the settings and check the secret name through one helper, `Get-RulebookActionSettings` ([#120](https://github.com/ALCops/rulebook-engine/issues/120))
+- Engine: the generator and the quarantine scan read JSON files through one reader, and a date-like justification reaches `rulebook.json` unchanged ([#121](https://github.com/ALCops/rulebook-engine/issues/121))
 
 ## v1.0.0-beta.10
 

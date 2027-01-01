@@ -127,6 +127,7 @@ BeforeAll {
     $script:repoRoot = Split-Path -Parent $PSScriptRoot
     Import-Module (Join-Path $script:repoRoot 'modules' 'Rulebook.Common.psd1') -Force
     Import-Module (Join-Path $script:repoRoot 'modules' 'Rulebook.Generate.psd1') -Force
+    Import-Module (Join-Path $script:repoRoot 'modules' 'Rulebook.Quarantine.psd1') -Force
     . (Join-Path $PSScriptRoot 'Helpers' 'RepoFixture.ps1')
 
     $script:validMinimal = Join-Path $PSScriptRoot 'fixtures' 'repos' 'valid-minimal'
@@ -205,7 +206,7 @@ BeforeAll {
 }
 
 AfterAll {
-    Remove-Module Rulebook.Generate, Rulebook.Common -ErrorAction SilentlyContinue
+    Remove-Module Rulebook.Quarantine, Rulebook.Generate, Rulebook.Common -ErrorAction SilentlyContinue
 }
 
 Describe 'Read-RulesetFile and Read-StageFile' {
@@ -250,7 +251,8 @@ Describe 'Read-RulesetFile and Read-StageFile' {
         @{ Json = '2026-10-03'; Expected = '2026-10-03' }
         @{ Json = '2026-10-03T10:00:00'; Expected = '2026-10-03T10:00:00' }
         @{ Json = '2026-10-03T10:00:00Z'; Expected = '2026-10-03T10:00:00Z' }
-        @{ Json = '2026-10-03T12:00:00+02:00'; Expected = '2026-10-03T10:00:00Z' }
+        @{ Json = '2026-10-03T12:00:00+02:00'; Expected = '2026-10-03T12:00:00+02:00' }
+        @{ Json = '2026-10-03T00:00:00'; Expected = '2026-10-03T00:00:00' }
     ) {
         $path = Join-Path $TestDrive 'date.ruleset.json'
         Write-FixtureText -Path $path -Text ('{ "name": "x", "rules": [ { "id": "AL0001", "action": "Info", "justification": "' + $Json + '" } ] }')
@@ -1010,7 +1012,7 @@ Describe 'Compare-RulebookEndpoints' -Skip:$gitMissing {
         { Compare-RulebookEndpoints -RepositoryRoot $root -Ref $Ref } | Should-Throw -ExceptionMessage "Unknown git ref '$Ref'*"
     }
 
-    It 'shows a justification that looks like a date as that date' {
+    It 'shows a justification that looks like a date as it is written' {
         $root = Initialize-DiffRepo
         Edit-FixtureJson -Path (Join-Path $root 'overrides.json') -Script {
             ($_.rules | Where-Object { $_.id -eq 'LC0029' }).justification = '2026-10-03T00:00:00'
@@ -1019,7 +1021,7 @@ Describe 'Compare-RulebookEndpoints' -Skip:$gitMissing {
         Edit-FixtureJson -Path (Join-Path $root 'overrides.json') -Script { $_.rules = @($_.rules | Where-Object { $_.id -ne 'LC0029' }) }
         $rows = @(Compare-RulebookEndpoints -RepositoryRoot $root -Ref 'HEAD')
         $rows.Count | Should-Be 1
-        $rows[0].Text | Should-Be 'LC0029: None (override, "2026-10-03") -> Warning (level:recommended)'
+        $rows[0].Text | Should-Be 'LC0029: None (override, "2026-10-03T00:00:00") -> Warning (level:recommended)'
         $rows[0].BeforeDetail | Should-HaveType ([string])
     }
 
@@ -1056,6 +1058,30 @@ Describe 'Read-Quarantine' {
         $rules['AA0003'] | Should-BeNull
     }
 
+    It 'reads a file as Rulebook.Quarantine does: <Case>' -ForEach @(
+        @{ Case = 'a date-like justification stays as written'; Text = '{ "rules": [ { "id": "LC0100", "justification": "2026-10-03T12:00:00+02:00" } ] }'; Expected = 'LC0100=2026-10-03T12:00:00+02:00' }
+        @{ Case = 'comments and trailing commas are accepted'; Text = '{ /* c */ "rules": [ { "id": "LC0100", }, ], }'; Expected = 'LC0100=' }
+        @{ Case = 'the last of two rules keys counts'; Text = '{ "rules": [ { "id": "LC0100" } ], "rules": [ { "id": "LC0101" } ] }'; Expected = 'LC0101=' }
+        @{ Case = 'the last of two justification keys counts'; Text = '{ "rules": [ { "id": "LC0100", "justification": "a", "justification": "b" } ] }'; Expected = 'LC0100=b' }
+        @{ Case = 'a Justification key is ignored'; Text = '{ "rules": [ { "id": "LC0100", "Justification": "a" } ] }'; Expected = 'LC0100=' }
+        @{ Case = 'a Rules key is no rules array'; Text = '{ "Rules": [ { "id": "LC0100" } ] }'; Expected = 'throws: has no rules array' }
+        @{ Case = 'an Id key is no id'; Text = '{ "rules": [ { "Id": "LC0100" } ] }'; Expected = 'throws: has an entry without an id' }
+        @{ Case = 'single quotes are not JSON'; Text = "{ 'rules': [] }"; Expected = 'throws: Invalid JSON' }
+    ) {
+        $path = Join-Path $TestDrive ('both-' + [guid]::NewGuid().ToString('n').Substring(0, 8) + '.json')
+        Write-FixtureText -Path $path -Text $Text
+        $read = {
+            param([scriptblock]$Reader)
+            try { $rules = & $Reader } catch {
+                if ($_.Exception.Message.StartsWith('Invalid JSON in ')) { return 'throws: Invalid JSON' }
+                return 'throws: ' + $_.Exception.Message.Replace("$path ", '')
+            }
+            return @(foreach ($id in $rules.Keys) { "$id=$($rules[$id])" }) -join ','
+        }
+        & $read { Read-Quarantine -Path $path } | Should-BeString $Expected
+        & $read { (Read-QuarantineFile -Path $path).Rules } | Should-BeString $Expected
+    }
+
     It 'throws on a missing file' {
         $path = Join-Path $TestDrive 'no-such-quarantine.json'
         { Read-Quarantine -Path $path } | Should-Throw -ExceptionMessage "File not found: $path"
@@ -1067,6 +1093,9 @@ Describe 'Reader input errors' {
         @{ Reader = 'Read-RulesetFile'; Case = 'a ruleset without a rules array'; Text = '{ "name": "x" }'; Message = '*has no rules array' }
         @{ Reader = 'Read-Overrides'; Case = 'overrides without a rules array'; Text = '{ "rules": {} }'; Message = '*has no rules array' }
         @{ Reader = 'Read-Quarantine'; Case = 'a quarantine file without a rules array'; Text = '{}'; Message = '*has no rules array' }
+        @{ Reader = 'Read-Overrides'; Case = 'overrides with a Rules key'; Text = '{ "Rules": [] }'; Message = '*has no rules array' }
+        @{ Reader = 'Read-Overrides'; Case = 'an empty file'; Text = ''; Message = 'Invalid JSON in *: the file is empty' }
+        @{ Reader = 'Read-Overrides'; Case = 'a root that is not an object'; Text = '[]'; Message = 'Invalid JSON in *: the root is not an object' }
         @{ Reader = 'Read-Twins'; Case = 'a pair without an appsource id'; Text = '{ "pairs": [ { "pte": "PTE0001" } ] }'; Message = '*has a pair without a pte or an appsource id' }
         @{ Reader = 'Read-Catalog'; Case = 'a catalog without a diagnostics array'; Text = '{ "diagnostics": {} }'; Message = '*has no diagnostics array' }
         @{ Reader = 'Read-Catalog'; Case = 'an entry without a boolean enabledByDefault'; Text = '{ "diagnostics": [ { "id": "AA0001", "defaultSeverity": "Warning", "enabledByDefault": "yes" } ] }'; Message = '*AA0001 has no boolean enabledByDefault (C14)' }
