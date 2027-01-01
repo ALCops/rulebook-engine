@@ -246,7 +246,7 @@ Yes. The stable `Microsoft.Dynamics.BusinessCentral.Development.Tools` 18.0.43.1
 
 ## Re-check on Ubuntu 26
 
-The `compile-fixture` job of `ci.yml` ([#92](https://github.com/ALCops/rulebook-engine/issues/92)) runs the recipe on the current `ubuntu-latest` with Development.Tools 18.1.43.24897, the latest stable version on nuget.org on 2027-01-01. Observed in its first green run, [actions/runs/53108975369](https://github.com/ALCops/rulebook-engine/actions/runs/53108975369) (2027-01-01, job 40 s):
+The `compile-fixture` job of `ci.yml` ([#92](https://github.com/ALCops/rulebook-engine/issues/92)) runs the recipe on the current `ubuntu-latest` with Development.Tools 18.1.43.24897, the latest stable version on nuget.org on 2027-01-01. Observed in its first green job, in run [53108975369](https://github.com/ALCops/rulebook-engine/actions/runs/53108975369) (2027-01-01, job 40 s):
 
 | Item | Value |
 |---|---|
@@ -255,7 +255,7 @@ The `compile-fixture` job of `ci.yml` ([#92](https://github.com/ALCops/rulebook-
 | `al --version` | `18.1.43.24897+799e32e9b48e151929e79fa662a5ddd4a2d4ebce` |
 | Folder the `al` shim loads | `tools/net10.0/any`, as on ubuntu-24.04, although the default SDK is now 11 |
 | Platform symbols | 28.0.54265 |
-| Compiles | 12, one per level and stage, all exit 0, no AL1003; about 1.2 to 1.5 s each |
+| Compiles | 12, one per level and stage, all exit 0, no AL1003; about 1 to 1.5 s each |
 | AA0137 | no line at Essential (`None`), `info` at Recommended (`Info`), `warning` at Strict and Complete (`Warning`), in all three stages |
 
 The recipe needed no change: no `setup-dotnet`, the same feeds and the same switches.

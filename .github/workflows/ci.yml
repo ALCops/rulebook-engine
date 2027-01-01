@@ -451,6 +451,8 @@ jobs:
           Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value (($lines -join "`n") + "`n")
           foreach ($failure in $failures) { Write-Host "::error::$failure" }
           if ($failures.Count -gt 0) { exit 1 }
+          # The runner ends a pwsh step with the last native exit code, which is alc's expected 1 for a cell at Error.
+          exit 0
 
   update-action:
     runs-on: ubuntu-latest
