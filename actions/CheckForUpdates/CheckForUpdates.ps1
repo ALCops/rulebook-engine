@@ -19,8 +19,9 @@ template is recovered from the repository's root commit, D50), builds the update
 Writes the outputs updatesAvailable, pullRequestUrl, templateSha and failure (token, template, validation, push,
 pull-request, error; empty on success) to GITHUB_OUTPUT and returns { ExitCode, Mode, Failure, UpdatesAvailable,
 TemplateSha, PullRequestUrl, Plan, Result, Annotations, Summary }. Never calls exit, so tests run it in-process;
-action.yaml exits with ExitCode. -RemoteUrl, -ApiUrl, -GitHubToken, -WorkPath, -SummaryLimit (bytes) and -PublishCommand are test seams; a -WorkPath the caller
-passes is left in place, the temporary work folder the script names itself is removed at the end.
+action.yaml exits with ExitCode. -GitHubToken (default GITHUB_TOKEN) reads the template and the repository; action.yaml
+passes it on every run. -RemoteUrl, -ApiUrl, -WorkPath, -SummaryLimit (bytes) and -PublishCommand are test seams; a
+-WorkPath the caller passes is left in place, the temporary work folder the script names itself is removed at the end.
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
