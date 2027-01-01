@@ -657,6 +657,10 @@ Describe 'ApplyChangeSet.ps1 with an issue file' {
             $run.Result.Failure | Should-Be 'token'
             $comment = Get-Comment $run
             $comment.Contains($secret) | Should-BeFalse
+            (@($run.Result.Annotations) -join "`n").Contains($secret) | Should-BeFalse
+            $run.Result.Annotations[-1].Contains('The secret was: ***') | Should-BeTrue
+            $run.Summary.Contains($secret) | Should-BeFalse
+            $run.Summary.Contains('The secret was: ***') | Should-BeTrue
             $comment.Contains('The secret was: ***') | Should-BeTrue
             $reason = [regex]::Match($comment, '(?s)so nothing was pushed \((.*)\)\. A maintainer').Groups[1].Value
             $reason.Length | Should-Be 1000
@@ -868,7 +872,7 @@ Describe 'ApplyChangeSet.ps1 with an issue file' {
             $run.Summary | Should-MatchString '(?m)^The change needs baseBranch\.$'
         }
 
-        It 'keeps the token out of the comment of a publish failure' {
+        It 'keeps the token out of the comment, the annotations and the summary of a publish failure' {
             $publish = {
                 param([Parameter(ValueFromRemainingArguments)][object[]]$Ignored)
                 $null = $Ignored
@@ -879,6 +883,11 @@ Describe 'ApplyChangeSet.ps1 with an issue file' {
             $comment = Get-Comment $run
             $comment | Should-NotMatchString 'ghp_secret_value'
             $comment | Should-MatchString 'x-access-token:\*\*\*@github\.com'
+            $run.Result.Annotations[-1] | Should-MatchString '\A::error .*x-access-token:\*\*\*@github\.com'
+            @($run.Result.Annotations) -join "`n" | Should-NotMatchString 'ghp_secret_value'
+            # The summary is a file: ::add-mask:: does not reach it.
+            $run.Summary | Should-MatchString 'x-access-token:\*\*\*@github\.com'
+            $run.Summary | Should-NotMatchString 'ghp_secret_value'
         }
 
         It 'keeps the token out of the comment of a moved base branch' {

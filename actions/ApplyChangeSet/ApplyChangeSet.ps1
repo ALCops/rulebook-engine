@@ -101,7 +101,6 @@ $titleLimit = 200
 # A comment is limited to 65536 characters; every comment stays below this.
 $commentLimit = 60000
 $refusal = 'Only repository collaborators with write access can submit or edit Rulebook changes.'
-$access = $null
 $rerun = 'Edit the issue body to run it again.'
 
 $ownWork = [string]::IsNullOrEmpty($WorkPath)
@@ -112,8 +111,11 @@ if ($ownWork) {
 $WorkPath = Resolve-ActionPath $WorkPath
 $ctx = New-ActionContext -Title 'ApplyChangeSet'
 
-# Every token obtained by an exchange is masked before anything can print it.
-$maskToken = { param([string]$Value) if (-not [string]::IsNullOrEmpty($Value)) { Write-Host "::add-mask::$Value" } }
+# Every token obtained by an exchange is masked before anything can print it. The mask covers the log only: the
+# recorded secrets are replaced in the annotations, the summary and the comments too.
+$maskToken = { param([string]$Value) if (-not [string]::IsNullOrEmpty($Value)) { Write-Host "::add-mask::$Value"; Add-Secret -Context $ctx -Value $Value } }
+Add-Secret -Context $ctx -Value $Token
+Add-Secret -Context $ctx -Value $GitHubToken
 $fileMode = -not [string]::IsNullOrEmpty($IssuePath)
 $server = if ($env:GITHUB_SERVER_URL) { $env:GITHUB_SERVER_URL.TrimEnd('/') } else { 'https://github.com' }
 $plan = $null
@@ -146,22 +148,10 @@ function Format-CodeSpan {
     return '`' + $line + '`'
 }
 
-function Hide-Secret {
-    # The text with the exchanged token and the secret replaced by ***: ::add-mask:: masks the log, not a comment.
-    param([AllowNull()][AllowEmptyString()][string]$Text)
-    if ([string]::IsNullOrEmpty($Text)) { return '' }
-    # The secret as given and trimmed: a value pasted with a line end may appear without it.
-    $candidates = @($(if ($null -ne $access) { [string]$access.Token }), $Token, $(if ($Token) { $Token.Trim() }))
-    foreach ($secret in $candidates) {
-        if (-not [string]::IsNullOrEmpty($secret) -and $secret.Length -ge 4) { $Text = $Text.Replace($secret, '***') }
-    }
-    return $Text
-}
-
 function Format-Reason {
     # A reason for a comment: secrets hidden, on one line, cut at 1000 characters.
     param([AllowNull()][AllowEmptyString()][string]$Text)
-    $line = (ConvertTo-SingleLine (Hide-Secret $Text)).Trim()
+    $line = (ConvertTo-SingleLine (Hide-Secret -Context $ctx $Text)).Trim()
     if ($line.Length -gt 1000) { $line = $line.Substring(0, 997) + '...' }
     return $line
 }
@@ -536,13 +526,13 @@ try {
                                 # The base branch moved between plan and publish: nothing is wrong with the token; run it again.
                                 if ([string]$exception.Data['Reason'] -ceq 'base-moved') {
                                     $message = $exception.Message
-                                    $commentBody = "$(ConvertTo-SingleLine (Hide-Secret $message))`n`n$rerun`n"
+                                    $commentBody = "$(ConvertTo-SingleLine (Hide-Secret -Context $ctx $message))`n`n$rerun`n"
                                 } else {
                                     $what = if ($stage -eq 'pull-request') { 'Failed to create the pull request for the change set' } else { 'Failed to push the change set' }
                                     $hint = "$what. Make sure that the token in the secret $secretName is not expired and may write contents and pull requests of $Repository. Read $docsUrl"
                                     $message = "$hint (Error was: $($exception.Message))"
                                     # The raw error inside a code span, as every other error line of a comment.
-                                    $commentBody = "$hint.`n`nError: $(Format-CodeSpan (Hide-Secret $exception.Message))`n`n$rerun`n"
+                                    $commentBody = "$hint.`n`nError: $(Format-CodeSpan (Hide-Secret -Context $ctx $exception.Message))`n`n$rerun`n"
                                 }
                                 Add-Annotation -Context $ctx -Message $message
                                 Add-Failure -Context $ctx -Kind $stage
@@ -616,7 +606,7 @@ if ($null -ne $plan) {
         Write-Host "The summary could not be written in full: $($_.Exception.Message)"
     }
 }
-$summary = $summary.Replace("`r`n", "`n")
+$summary = Hide-Secret -Context $ctx $summary.Replace("`r`n", "`n")
 # The runner caps a step summary at 1 MiB; stay well below it (-SummaryLimit, 900 KiB).
 $where = if ($null -ne $publish -and $publish.PSObject.Properties['Body'] -and $publish.Body) { 'the pull request body' } else { 'the job log' }
 $summary = Limit-SummaryText -Text $summary -MaxBytes $SummaryLimit -Footer "The summary was cut at $([math]::Round($SummaryLimit / 1KB)) KiB; the full tables are in $where."

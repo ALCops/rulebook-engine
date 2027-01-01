@@ -72,6 +72,8 @@ Describe 'actions/Validate/action.yaml' {
         $run = [regex]::Match($yaml, '(?ms)^      run: \|\n(.*)').Groups[1].Value
         $run | Should-NotMatchString '\$\{\{'
         $yaml | Should-MatchString 'INPUT_REPOSITORYROOT: \$\{\{ inputs\.repositoryRoot \}\}'
+        $run | Should-MatchString '(?m)^          GitHubToken     = \$env:GITHUB_TOKEN$'
+        $run | Should-MatchString '(?m)^        Remove-Item -LiteralPath Env:GITHUB_TOKEN -ErrorAction SilentlyContinue$'
         $run | Should-MatchString 'GITHUB_ACTION_PATH'
         $run | Should-MatchString 'exit \$result\.ExitCode'
     }
@@ -215,6 +217,16 @@ Describe 'Validate.ps1' {
             Should-Invoke Get-RulebookTemplate -Times 1 -Exactly -ParameterFilter {
                 $RepositoryRoot -eq $resolved -and $Repository -eq 'Contoso/rulebook' -and $Ref -eq ('f' * 40) -and $RepositoryToken -eq 'gh-read' -and $GitHubToken -eq 'gh-read'
             }
+        }
+
+        It 'passes -GitHubToken to the download and keeps it out of the annotation and the summary' {
+            Import-Module (Join-Path $repoRoot 'modules' 'Rulebook.Update.psd1') -Force
+            Mock Get-RulebookTemplate { throw "refused $GitHubToken" }
+            $run = Invoke-Entry @{ RepositoryRoot = $org; CheckForUpdates = $true; GitHubToken = 'ghs_read_value' }
+            $run.Result.Annotations[-1] | Should-Be '::warning title=Update check::update check skipped: refused ***'
+            $run.Summary | Should-MatchString '(?m)^update check skipped: refused \*\*\*$'
+            $run.Summary | Should-NotMatchString 'ghs_read_value'
+            Should-Invoke Get-RulebookTemplate -Times 1 -Exactly -ParameterFilter { $RepositoryToken -eq 'ghs_read_value' -and $GitHubToken -eq 'ghs_read_value' }
         }
 
         It 'gives a notice when nothing but templateSha would change' {

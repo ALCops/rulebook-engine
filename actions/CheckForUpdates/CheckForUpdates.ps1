@@ -68,8 +68,11 @@ if ($ownWork) {
 $WorkPath = Resolve-ActionPath $WorkPath
 $ctx = New-ActionContext -Title 'CheckForUpdates'
 
-# Every token obtained by an exchange is masked before anything can print it.
-$maskToken = { param([string]$Value) if (-not [string]::IsNullOrEmpty($Value)) { Write-Host "::add-mask::$Value" } }
+# Every token obtained by an exchange is masked before anything can print it. The mask covers the log only: the
+# recorded secrets are replaced in the annotations and the summary too.
+$maskToken = { param([string]$Value) if (-not [string]::IsNullOrEmpty($Value)) { Write-Host "::add-mask::$Value"; Add-Secret -Context $ctx -Value $Value } }
+Add-Secret -Context $ctx -Value $Token
+Add-Secret -Context $ctx -Value $GitHubToken
 $mode = if ($Update) { 'update' } else { 'check' }
 $plan = $null
 $publish = $null
@@ -241,7 +244,7 @@ if ($null -ne $plan) {
         Write-Host "The summary could not be written in full: $($_.Exception.Message)"
     }
 }
-$summary = $summary.Replace("`r`n", "`n")
+$summary = Hide-Secret -Context $ctx $summary.Replace("`r`n", "`n")
 # The runner caps a step summary at 1 MiB; stay well below it (-SummaryLimit, 900 KiB).
 $where = if ($null -ne $publish -and $publish.Body) { 'the pull request body' } else { 'the job log' }
 $summary = Limit-SummaryText -Text $summary -MaxBytes $SummaryLimit -Footer "The summary was cut at $([math]::Floor($SummaryLimit / 1KB)) KiB; the full lists are in $where."

@@ -113,6 +113,7 @@ Describe 'actions/ChangeRule/action.yaml' {
         }
         # The action never reads with the workflow token.
         $yaml | Should-NotMatchString 'GITHUB_TOKEN'
+        $run | Should-MatchString '(?m)^        Remove-Item -LiteralPath Env:INPUT_TOKEN -ErrorAction SilentlyContinue$'
         $run | Should-MatchString 'GITHUB_ACTION_PATH'
         $run | Should-MatchString 'exit \$result\.ExitCode'
     }
@@ -341,6 +342,26 @@ Describe 'ChangeRule.ps1' {
         $run = Invoke-Entry @{ RepositoryRoot = (Copy-Minimal); RuleId = 'LC0015'; Action = 'None'; Levels = 'strict'; Stages = 'ci'; Token = 'ghp_x'; PublishCommand = $publish }
         $run.Result.Failure | Should-Be 'pull-request'
         $run.Result.Annotations[-1] | Should-BeLikeString '::error title=ChangeRule::Failed to create the pull request for the rule change. Make sure that the token in the secret GHTOKENWORKFLOW*Branch change-rule/LC0015/261008091530 was pushed*'
+    }
+
+    It 'keeps the token out of the annotations and the summary of a publish failure' {
+        $publish = {
+            param([Parameter(ValueFromRemainingArguments)][object[]]$Ignored)
+            $null = $Ignored
+            $exception = [System.InvalidOperationException]::new('fatal: could not read from https://x-access-token:ghp_secret_value@github.com')
+            $exception.Data['Stage'] = 'push'
+            $exception.Data['FallbackReason'] = 'remote: refused ghp_secret_value'
+            throw $exception
+        }
+        $run = Invoke-Entry @{ RepositoryRoot = (Copy-Minimal); RuleId = 'LC0015'; Action = 'None'; Levels = 'strict'; Stages = 'ci'; Token = 'ghp_secret_value'; DirectCommit = $true; PublishCommand = $publish }
+        $run.Result.Failure | Should-Be 'push'
+        $annotations = @($run.Result.Annotations) -join "`n"
+        $annotations | Should-NotMatchString 'ghp_secret_value'
+        $annotations | Should-MatchString '(?m)^::warning .*\(remote: refused \*\*\*\)$'
+        $annotations | Should-MatchString '(?m)^::error .*x-access-token:\*\*\*@github\.com'
+        # The summary is a file: ::add-mask:: does not reach it.
+        $run.Summary | Should-NotMatchString 'ghp_secret_value'
+        $run.Summary | Should-MatchString 'x-access-token:\*\*\*@github\.com'
     }
 
     It 'reports a base branch that moved without the token hint' {
