@@ -16,6 +16,7 @@
 - Engine: the change, scan and update modules run git only through `Invoke-Git` ([#95](https://github.com/ALCops/rulebook-engine/issues/95))
 - Engine: the Validate job summary renders its effective diff with `Get-EffectiveDiffBlock`, the renderer of the update, scan and change actions ([#97](https://github.com/ALCops/rulebook-engine/issues/97))
 - Engine: the Scan suite covers the pull request body and job summary sections for newly advertised ids, released quarantine entries, validation warnings and more new ids than the row limit ([#98](https://github.com/ALCops/rulebook-engine/issues/98))
+- Engine: a compat CI job compares the schemas, settings keys, Validate check severities, action inputs and file classes with the last release and fails on a break that no expired deprecation covers ([#106](https://github.com/ALCops/rulebook-engine/issues/106))
 
 ## v1.0.0-beta.10
 

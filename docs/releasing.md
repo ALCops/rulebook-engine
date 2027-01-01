@@ -65,7 +65,9 @@ The engine's `v1` floats: a release reaches every organization's workflows at th
 
 Prereleases are releases too: a `## v1.1.0-beta.1` heading moves the floating `v1` and the template's `main` like a stable version, so every organization runs the beta at its next workflow run and gets its template content with the next update. Cut a prerelease only when it is as safe as a patch.
 
-This is a written policy, not a CI check (the compatibility job of [#106](https://github.com/ALCops/rulebook-engine/issues/106) would check it). A reviewer who sees a pull request break one of these asks for a deprecation (section 5) or a different design.
+The `compat` job of `ci.yml` ([#106](https://github.com/ALCops/rulebook-engine/issues/106)) compares every pull request with the last release, the newest `v1.*` tag by version, and fails on a break of the first four points and on a removed action, input or output or a newly required input. What it reads and what it cannot see is in [reference/testing.md](reference/testing.md#41-the-compat-job). A breaking change passes in two ways only: a deprecation from an earlier release covers it and its date has passed (section 5), or the maintainer allowed it and `tools/compat/allowed.json` lists it with the reason, the decision and the date, as it does for the exception of #107. Once a release carries an allowed change the job prints that its entry is no longer needed; remove it then.
+
+The endpoint URL layout, the secret contract and the default of an action input are not compared. A reviewer who sees a pull request break one of these asks for a deprecation (section 5) or a different design. The job is not a required check, but the Deploy workflow refuses a commit with a red check, so a break that was merged blocks the next release.
 
 ## 5. Deprecations instead of majors
 
@@ -80,6 +82,16 @@ Rulebook has no major versions (D53, after AL-Go). A change that would break an 
 Support is latest only: an organization on an old tag gets no fixes, and a support question is answered with "update first". The engine's `v1` floats for the lifetime of the action contract (the `uses:` inputs, the outputs, the `GHTOKENWORKFLOW` secret). Its major is bumped only if that contract itself breaks, and then through the same route: the new contract next to the old one, a deprecation of the old one, removal after the date. Versions stay `v1.x.y`.
 
 The first deprecation, `publish.target` `gist` with `publish.gistId` (D62, until 2027-06-30), brought the registry and its helper: `Get-RulebookDeprecation` of `Rulebook.Common` returns every deprecated form with its instruction, date and decision, the message in the wording of step 2, and whether the date has passed, so the caller reports a warning or, after the date, an error (Validate reports deprecated settings under C5). The user page `template/docs/deprecations.md` lists them by date, and the release notes line starts with `Deprecations:`. A new deprecation adds a registry entry, a row on that page and a `Deprecations:` line; its removal deletes the entry and the row.
+
+`Covers` of a registry entry names what may be removed once its date has passed, and that is what unlocks the removal in the `compat` job (section 4). The job reads the registry of the last release, not the one of the pull request, so a deprecation counts only after a release has published it. A key is `<surface>:<item>`, as the job prints it:
+
+| Surface | Item | Example |
+|---|---|---|
+| `settings` | The dotted key in the settings schema, `=<value>` for one value of it, `:<keyword>` for a tightened rule (`:required`, `:type`, `:pattern`, `:default`) | `settings:publish.gistId`, `settings:publish.target=gist` |
+| `schema` | `<file>#<path>` with the same suffixes; `[]` stands for the items of an array | `schema:rulebook-overrides.schema.json#rules[].justification` |
+| `validate` | `<check>: <message as in the source>` | `validate:C8: <message>` |
+| `action` | `<Action>`, `<Action>.inputs.<name>`, `<Action>.inputs.<name>:required` or `<Action>.outputs.<name>` | `action:Validate.inputs.failOnWarning` |
+| `fileClass` | `<path>=<new class>`, with the class names of `Get-RulebookFileClass` (`overwrite` is system) | `fileClass:.editorconfig=overwrite` |
 
 ## 6. The refresh and the canary
 
