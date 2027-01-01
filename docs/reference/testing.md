@@ -222,8 +222,8 @@ The repository is `Arthurvdv/rulebook-smoke-<run id>`, where the run id is the U
 |---|---|---|
 | Validate | It has no manual trigger: the run of the first push, which GitHub makes when it copies the template. | The run succeeds. |
 | Publish | It has no input to skip the deploy: the script commits a copy of the shipped `Publish.yaml` with `deploy: 'false'` and a `baseUrl` to the branch `smoke/publish-no-deploy-<run id>` and runs it there. `main` keeps the shipped file. | The run succeeds and its log has the "Staged … endpoints" line. |
-| Update Rulebook System Files | On `main` with the default inputs. The first update of a fresh repository opens a pull request that records the template commit; the script squash-merges it and runs the workflow again. | A run reports "No updates available". |
-| Change Rule | On `main`: LC0031 to `None` on every level and stage. | The run reports a pull request of the repository and that pull request is open. |
+| Update Rulebook System Files | On `main` with the default inputs. The first update of a fresh repository opens a pull request that records the template commit; the script waits for Validate on it, squash-merges it and runs the workflow again. | Validate passes on that pull request (otherwise it is not merged) and a run reports "No updates available". |
+| Change Rule | On `main`: LC0031 to `None` on every level and stage. | The run reports a pull request of the repository and that pull request is open. On a repository where an earlier one is merged, the run reports "No change" and the merged pull request counts. |
 
 **The secret.** Update and Change Rule push with the `GHTOKENWORKFLOW` secret ([ghtokenworkflow.md](../../template/docs/ghtokenworkflow.md)), which the script never sets. Without it both runs fail with the message about the missing secret; the script then reports `needs-secret` for them and `incomplete` for the run, not a failure. To finish the checks, set the secret on that repository and run the script again on it:
 
@@ -231,11 +231,11 @@ The repository is `Arthurvdv/rulebook-smoke-<run id>`, where the run id is the U
 ./tools/smoke/Invoke-TemplateSmoke.ps1 -Repository Arthurvdv/rulebook-smoke-<run id>
 ```
 
-A failed check does not stop the others; the script throws at the end when one failed. It always prints a record like the one below and writes it to `-RecordPath` (default: the temp folder). The Publish run GitHub starts for the first push on `main` fails, because a new repository has no Pages site; the script does not look at it. The suite `tests/Invoke-TemplateSmoke.Tests.ps1` runs the script against a mocked `gh`, the two checks with the secret included.
+A failed check does not stop the others; the script throws at the end when one failed. Once the checks have run, it prints a Markdown record (one row per workflow with its run links, pull request, result and what was observed) and writes it to `-RecordPath` (default: the temp folder). A failed row keeps the links known at that moment. The Publish run GitHub starts for the first push on `main` fails, because a new repository has no Pages site; the script does not look at it. The suite `tests/Invoke-TemplateSmoke.Tests.ps1` runs the script against a mocked `gh`, the two checks with the secret included.
 
 #### Live run
 
-2027-01-01, all *observed*, result **incomplete**. Repository [Arthurvdv/rulebook-smoke-20270101-083729](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729), created from [ALCops/rulebook](https://github.com/ALCops/rulebook) at [def0516](https://github.com/ALCops/rulebook/commit/def05162b64f9f956d62bdb583a258ee456ab931), without the `GHTOKENWORKFLOW` secret. The second run of a row is from a second call with `-Repository` on the same repository, which looked at the same Validate run.
+2027-01-01, all *observed*, result **incomplete**. Repository [Arthurvdv/rulebook-smoke-20270101-083729](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729), created from [ALCops/rulebook](https://github.com/ALCops/rulebook) at [def0516](https://github.com/ALCops/rulebook/commit/def05162b64f9f956d62bdb583a258ee456ab931), without the `GHTOKENWORKFLOW` secret. The table is a summary written by hand from the records of two calls, not the output of the script: the second run of a row is from a second call with `-Repository` on the same repository, which looked at the same Validate run. No pull request was opened. Both calls ran the first version of the script; the Validate check on the update pull request came later.
 
 | Workflow | Runs | Result | Observed |
 |---|---|---|---|
