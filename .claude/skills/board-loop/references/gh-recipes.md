@@ -6,10 +6,10 @@ Every id and name comes from `config.json` (`$P` = `project.id`, `$ST` = `projec
 
 ```sh
 gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body,createdAt \
-  --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t)}'
+  --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t), hours: (.body | (capture("(^|\n)Cap: *(?<h>[0-9]+([.][0-9]+)?) *h") | .h | tonumber) // null)}'
 ```
 
-No output means no current run. (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
+No output means no current run. `hours` is the time window of the run (null: no hours in the `Cap:` line, use `caps.runHours`). (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
 
 Create one: `gh api repos/$R/issues -f title="Loop run <yyyy-mm-dd>" -F body=@<file> -f 'labels[]=loop-run'` (the body from the *Run summary* template; no board placement).
 

@@ -15,7 +15,7 @@ Before stating what a cop or the compiler does, read its source there and say th
 
 ## Work
 
-Work is GitHub issues on the [Rulebook v1 board](https://github.com/orgs/ALCops/projects/1); status, size and order live on the board only. A work package (label `workpackage`) gets a plan interview before it starts; everything else can run unattended with `/board-loop` (one issue) or `/loop /board-loop` (until the board is empty): see `.claude/skills/board-loop/SKILL.md`. Work found on the way becomes a Task or spin-off issue, never extra scope.
+Work is GitHub issues on the [Rulebook v1 board](https://github.com/orgs/ALCops/projects/1); status, size and order live on the board only. A work package (label `workpackage`) gets a plan interview before it starts; everything else can run unattended with `/board-loop` (one issue) or `/loop /board-loop` (until the board is empty or the time window is over: `--hours <h>`, 12 by default): see `.claude/skills/board-loop/SKILL.md`. Work found on the way becomes a Task or spin-off issue, never extra scope.
 
 Every pull request: a branch from `main`, a title that reads as a release line, one line under the top heading of `RELEASENOTES.md`, `Closes #n`, an automated code review recorded in the body, a squash merge.
 
