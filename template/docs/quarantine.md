@@ -122,7 +122,7 @@ The live run could not show a changed default (nuget.org cannot be steered); the
 
 ## 6. The catalog
 
-`catalog/diagnostics.json` lists every diagnostic your rulebook knows, one entry per line. The template ships it with 628 entries (`id`, `analyzer`, `defaultSeverity`, `enabledByDefault`, `title`, `docs`). These shipped diagnostics are known: the scan never quarantines them as new; it only adds their package fields, from the first scanned version that carries each of them. The scan writes:
+`catalog/diagnostics.json` lists every diagnostic your rulebook knows, one entry per line. The template ships it with 634 entries (`id`, `analyzer`, `defaultSeverity`, `enabledByDefault`, `title`, `docs`). These shipped diagnostics are known: the scan never quarantines them as new; it only adds their package fields, from the first scanned version that carries each of them. The scan writes:
 
 | Field | Meaning |
 |---|---|
@@ -134,7 +134,7 @@ The live run could not show a changed default (nuget.org cannot be steered); the
 | `deprecated: true` | The analyzer marks the diagnostic as deprecated. |
 | `defaultChanges` | One element per changed default of a stable version, [section 5](#5-changed-defaults). |
 
-A diagnostic that a newer package no longer carries keeps its entry, with its old `lastSeenVersion`. In the first live scan, 625 of the 628 shipped entries got package fields; AC0033, AC0034 and TA0002 are documented by ALCops but in no released package yet, so they keep none.
+A diagnostic that a newer package no longer carries keeps its entry, with its old `lastSeenVersion`. Every shipped entry is in a released package, so the first scan gives all 634 their package fields (*observed*).
 
 `catalog/scan-state.json` is created by the first scan; the template does not ship it. It holds the version scanned last per package and channel. Once it exists, every diagnostic named in a level file, a stage file, `base/twins.json`, `overrides.json` or a quarantine file must be in the catalog: a missing one is an error in Validate (C7), where it was a warning before the first scan.
 

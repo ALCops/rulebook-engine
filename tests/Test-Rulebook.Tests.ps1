@@ -1,7 +1,7 @@
 # Suite for tools/rulebook/Test-Rulebook.ps1 (#156): checks V4, V6, V9 and V15 of docs/rulebook/verification.md fail on
 # the cases they were written for. The script of the level content, not Test-Rulebook of Rulebook.Validate (that one has
 # tests/Rulebook.Validate.Tests.ps1).
-# The cases run on a copy of the committed docs/rulebook/ and not on tests/fixtures/matrix/tiny: V1 pins the 628 ids, so
+# The cases run on a copy of the committed docs/rulebook/ and not on tests/fixtures/matrix/tiny: V1 pins the 634 ids, so
 # tiny never passes, and only a start that passes proves that the changed entry is what fails. Each case changes one
 # entry or twin pair of placements.json, rebuilds the copy with Build-Matrix.ps1 as a maintainer would, and expects exactly the
 # findings of that change. The ids are picked by their properties, so a placement review does not break the suite.

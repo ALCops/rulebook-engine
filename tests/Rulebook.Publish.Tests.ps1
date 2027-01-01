@@ -110,7 +110,7 @@ Describe 'New-RulebookPublishStage on template/' {
         $json['issueTemplate'] | Should-Be 'rulebook-change.yml'
         $json['docsUrl'] | Should-Be 'https://github.com/ALCops/rulebook/blob/preview/docs/dashboard.md'
         $json['docs']['dashboard'] | Should-Be $json['docsUrl']
-        @($json['rules']).Count | Should-Be 628
+        @($json['rules']).Count | Should-Be 634
         @($json['rules'][0]['cells'].Keys).Count | Should-Be 12
         # The levels and stages carry the keys of the minimal form first, with the same values.
         $minimal = ConvertTo-RulebookManifestJson -Inputs (Read-RulebookInputs -RepositoryRoot $stageRoot) -BaseUrl $baseUrl | ConvertFrom-Json -AsHashtable

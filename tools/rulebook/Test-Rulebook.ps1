@@ -62,7 +62,7 @@ $matrixColumns = @('ID','Essential','Recommended','Strict','Complete','Default',
 
 # ---- V1 inventory files vs json, inventory order ----
 # Expected ids per prefix: a check input. Its keys are the prefixes in inventory order and name the per-prefix files.
-$expected = [ordered]@{ AL = 219; AA = 93; AW = 17; PTE = 26; AS = 143; PC = 38; AC = 35; LC = 34; DC = 11; FC = 8; TA = 3; CM = 1 }
+$expected = [ordered]@{ AL = 219; AA = 93; AW = 17; PTE = 26; AS = 143; PC = 41; AC = 36; LC = 34; DC = 12; FC = 9; TA = 3; CM = 1 }
 $seen = @{}
 foreach ($p in $expected.Keys) {
     $t = Read-Table (Join-Path $RulebookDir 'inventory' "$p.md")
@@ -71,7 +71,7 @@ foreach ($p in $expected.Keys) {
     if ($t.count -ne $t.rows.Count) { Fail 'V1' "$p.md Count line $($t.count) != rows $($t.rows.Count)" }
     foreach ($r in $t.rows) { if ($seen.ContainsKey($r.ID)) { Fail 'V1' "duplicate id $($r.ID)" }; $seen[$r.ID] = $true; if ($r.ID -notmatch '^(AL|AA|AW|PTE|AS|PC|AC|LC|DC|FC|TA|CM)[0-9]{4}i?$') { Fail 'V1' "bad id format $($r.ID)" } }
 }
-if ($inv.Count -ne 628) { Fail 'V1' "total inventory is $($inv.Count), expected 628" }
+if ($inv.Count -ne 634) { Fail 'V1' "total inventory is $($inv.Count), expected 634" }
 # every prefix of inventory.json is a key of the expected table, so the per-prefix loops of V1 and V2 see every id
 $invPrefixes = @($inv | ForEach-Object { $_.prefix } | Sort-Object -Unique -CaseSensitive)
 $expectedPrefixes = @($expected.Keys | Sort-Object -CaseSensitive)

@@ -105,6 +105,7 @@
     { "id": "AC0030", "action": "Info", "justification": "A discarded Get or Find result raises only the generic platform error, often deliberately; noisy advice, Info from Strict." },
     { "id": "AC0031", "action": "Warning", "justification": "Table access without declared object permissions fails for users who hold only indirect permissions; advisory, a gate from Strict." },
     { "id": "AC0032", "action": "Warning", "justification": "Declared permissions the code never uses mislead anyone auditing what the object touches; advisory, a gate from Strict." },
+    { "id": "AC0035", "action": "Warning", "justification": "Requests through the default handler run under the System Application's HTTP permission and telemetry, not the app's; design advice, a gate from Strict." },
     { "id": "LC0008", "action": "Warning", "justification": "A low maintainability score marks code that is costly to change safely; advisory, a gate from Strict." },
     { "id": "LC0010", "action": "Warning", "justification": "Too many execution paths make a procedure hard to test and change safely; advisory, a gate from Strict." },
     { "id": "LC0019", "action": "Warning", "justification": "A field repeating the table data classification keeps the old value when the table changes; advisory, a gate from Strict." },
@@ -130,12 +131,14 @@
     { "id": "DC0005", "action": "Warning", "justification": "XML docs that name missing parameters mislead callers in signature help; advisory, a gate from Strict." },
     { "id": "DC0007", "action": "Warning", "justification": "Public objects without XML docs leave consumers without a stated purpose; too noisy for most projects below Strict." },
     { "id": "DC0009", "action": "Warning", "justification": "Published events without XML docs leave subscribers guessing at when they fire; too noisy for most projects below Strict." },
+    { "id": "DC0011", "action": "Warning", "justification": "A suppressed warning without a reason leaves the next reader guessing between a false positive and a shortcut; advisory, a gate from Strict." },
     { "id": "FC0001", "action": "Warning", "justification": "A semicolon after a procedure header is harmless style noise; advisory below the author default, a gate from Strict." },
     { "id": "FC0002", "action": "Warning", "justification": "Casing that differs from the declaration is pure style with a code fix; floods legacy code, so a gate from Strict." },
     { "id": "FC0003", "action": "Warning", "justification": "A call without parentheses reads like a property access; style below the author default, a gate from Strict." },
     { "id": "FC0004", "action": "Warning", "justification": "Unsorted permission entries cause avoidable merge conflicts and a code fix sorts them; advisory, a gate from Strict." },
     { "id": "FC0005", "action": "Warning", "justification": "Assignment syntax hides that a method runs; style below the author default, a gate from Strict." },
     { "id": "FC0006", "action": "Info", "justification": "Uppercase permission letters wrongly suggest a direct grant but change nothing at runtime; opinion, Warning in Complete." },
+    { "id": "FC0008", "action": "Warning", "justification": "Code after then or begin on the same line is layout only, and the rule fires on every one-line guard with exit; floods legacy code, so a gate from Strict." },
     { "id": "TA0001", "action": "Warning", "justification": "A global procedure in a test codeunit is either a missed test attribute or a misplaced helper; advisory, a gate from Strict." }
   ]
 }

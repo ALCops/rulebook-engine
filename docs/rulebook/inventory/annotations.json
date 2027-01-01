@@ -1107,6 +1107,17 @@
       "codefix"
     ]
   },
+  "PC0039": {
+    "config": "xliff",
+    "flags": [
+      "complements:AL1026"
+    ]
+  },
+  "PC0040": {
+    "flags": [
+      "complements:AA0475"
+    ]
+  },
   "PTE0001": {
     "family": "pte-only",
     "config": "app.json"

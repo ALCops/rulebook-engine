@@ -7503,6 +7503,48 @@
     "complete.ci": "Warning",
     "complete.vnext": "Warning"
   },
+  "PC0039": {
+    "essential.default": "None",
+    "essential.ci": "None",
+    "essential.vnext": "None",
+    "recommended.default": "Warning",
+    "recommended.ci": "Info",
+    "recommended.vnext": "Warning",
+    "strict.default": "Warning",
+    "strict.ci": "Info",
+    "strict.vnext": "Warning",
+    "complete.default": "Warning",
+    "complete.ci": "Info",
+    "complete.vnext": "Warning"
+  },
+  "PC0040": {
+    "essential.default": "None",
+    "essential.ci": "None",
+    "essential.vnext": "None",
+    "recommended.default": "Warning",
+    "recommended.ci": "Warning",
+    "recommended.vnext": "Warning",
+    "strict.default": "Warning",
+    "strict.ci": "Warning",
+    "strict.vnext": "Warning",
+    "complete.default": "Warning",
+    "complete.ci": "Warning",
+    "complete.vnext": "Warning"
+  },
+  "PC0041": {
+    "essential.default": "None",
+    "essential.ci": "None",
+    "essential.vnext": "None",
+    "recommended.default": "None",
+    "recommended.ci": "None",
+    "recommended.vnext": "None",
+    "strict.default": "None",
+    "strict.ci": "None",
+    "strict.vnext": "None",
+    "complete.default": "Info",
+    "complete.ci": "Info",
+    "complete.vnext": "Info"
+  },
   "AC0000": {
     "essential.default": "Info",
     "essential.ci": "Info",
@@ -7992,6 +8034,20 @@
     "complete.default": "Info",
     "complete.ci": "Info",
     "complete.vnext": "Info"
+  },
+  "AC0035": {
+    "essential.default": "None",
+    "essential.ci": "None",
+    "essential.vnext": "None",
+    "recommended.default": "Info",
+    "recommended.ci": "Info",
+    "recommended.vnext": "Info",
+    "strict.default": "Warning",
+    "strict.ci": "Warning",
+    "strict.vnext": "Warning",
+    "complete.default": "Warning",
+    "complete.ci": "Warning",
+    "complete.vnext": "Warning"
   },
   "LC0000": {
     "essential.default": "Info",
@@ -8623,6 +8679,20 @@
     "complete.ci": "Info",
     "complete.vnext": "Info"
   },
+  "DC0011": {
+    "essential.default": "None",
+    "essential.ci": "None",
+    "essential.vnext": "None",
+    "recommended.default": "Info",
+    "recommended.ci": "Info",
+    "recommended.vnext": "Info",
+    "strict.default": "Warning",
+    "strict.ci": "Warning",
+    "strict.vnext": "Warning",
+    "complete.default": "Warning",
+    "complete.ci": "Warning",
+    "complete.vnext": "Warning"
+  },
   "FC0000": {
     "essential.default": "Info",
     "essential.ci": "Info",
@@ -8734,6 +8804,20 @@
     "complete.default": "Info",
     "complete.ci": "Info",
     "complete.vnext": "Info"
+  },
+  "FC0008": {
+    "essential.default": "None",
+    "essential.ci": "None",
+    "essential.vnext": "None",
+    "recommended.default": "None",
+    "recommended.ci": "None",
+    "recommended.vnext": "None",
+    "strict.default": "Warning",
+    "strict.ci": "Warning",
+    "strict.vnext": "Warning",
+    "complete.default": "Warning",
+    "complete.ci": "Warning",
+    "complete.vnext": "Warning"
   },
   "TA0000": {
     "essential.default": "Info",

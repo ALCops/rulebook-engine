@@ -65,6 +65,8 @@ These pairs pull in opposite directions by design and are not resolved by the ma
 | LC0095 | AA0137 | extends | LC0095 reports unreferenced parameters on internal and public procedures; AA0137 covers local procedures. |
 | LC0099 | AA0137 | extends | LC0099 reports unreferenced parameters on event subscribers. |
 | LC0092 | AA0102 | complements | LC0092 exempts API page controls so that AA0102's camelCase rule wins there. |
+| PC0039 | AL1026 | complements | Both report a translation file with malformed XML (from the source: the compiler skips the file and reports AL1026 with the parser message only); PC0039 names the file, the line and the column. |
+| PC0040 | AA0475 | complements | AA0475 covers `Truncate` on every table it does not support and inside a TryFunction; PC0040 covers every record write inside a TryFunction. Both report a `Truncate` in a TryFunction. |
 | AC0027 | AA0074 | complements | Both concern label and variable naming; AC0027 adds the ALCops naming conventions. |
 | AC0026 | AS0138, PTE0026 | complements | AC0026 checks `AllowInCustomizations` only for fields omitted from the page; AS0138 and PTE0026 check every field. |
 

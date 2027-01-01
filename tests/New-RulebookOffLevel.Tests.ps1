@@ -1,6 +1,6 @@
 # Off-level script suite for WP10 (#12): scripts/New-RulebookOffLevel.ps1 run in-process (&) on copies of
 # valid-minimal and of template/. The drift guard: the script writes the same bytes as New-RulebookOffLevel of
-# Rulebook.Levels, on the fixture catalog (28 of 30 ids enabled) and on the shipped catalog (605 of 628).
+# Rulebook.Levels, on the fixture catalog (28 of 30 ids enabled) and on the shipped catalog (608 of 634).
 
 BeforeAll {
     # The docs, schema and script URLs follow the engine ref: clear what a runner step would set, restore it in AfterAll.
@@ -70,8 +70,8 @@ Describe 'New-RulebookOffLevel.ps1' {
         Assert-SameAsModule -Root $root -Count 28
     }
 
-    It 'writes the 605 enabled ids of the shipped catalog byte-identical to the module' {
-        Assert-SameAsModule -Root (Copy-TemplateRepo) -Count 605
+    It 'writes the 608 enabled ids of the shipped catalog byte-identical to the module' {
+        Assert-SameAsModule -Root (Copy-TemplateRepo) -Count 608
     }
 
     It 'prints the entry to paste, the next steps and returns the result object' {

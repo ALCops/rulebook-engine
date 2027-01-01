@@ -1,6 +1,6 @@
 # Rulebook level content
 
-The source of truth for what every code-analysis diagnostic of Microsoft Dynamics 365 Business Central does at every Rulebook level and stage. It covers the AL compiler's configurable diagnostics, the four Microsoft cops (CodeCop, UICop, PerTenantExtensionCop, AppSourceCop) and the seven ALCops cops (PlatformCop, ApplicationCop, LinterCop, DocumentationCop, FormattingCop, TestAutomationCop, Common): 628 diagnostic ids.
+The source of truth for what every code-analysis diagnostic of Microsoft Dynamics 365 Business Central does at every Rulebook level and stage. It covers the AL compiler's configurable diagnostics, the four Microsoft cops (CodeCop, UICop, PerTenantExtensionCop, AppSourceCop) and the seven ALCops cops (PlatformCop, ApplicationCop, LinterCop, DocumentationCop, FormattingCop, TestAutomationCop, Common): 634 diagnostic ids.
 
 An agent that generates the `.ruleset.json` files of the Rulebook template reads this folder and nothing else. A maintainer who wants to change a placement edits the entry of the id in `inventory/placements.json` (ladder, stage actions and their sentences), regenerates, and runs the checks.
 
@@ -48,38 +48,38 @@ Four shipped levels (Essential, Recommended, Strict, Complete) decide which diag
 
 ## 4. Counts
 
-Number of diagnostics per resolved action for every level and stage (628 ids each row), and the number of ids the sparse endpoint lists because their action differs from the analyzer default. Generated into `matrix/counts.md` by `Build-Matrix.ps1` together with the entry counts of the level and stage files; check V14 keeps this copy current.
+Number of diagnostics per resolved action for every level and stage (634 ids each row), and the number of ids the sparse endpoint lists because their action differs from the analyzer default. Generated into `matrix/counts.md` by `Build-Matrix.ps1` together with the entry counts of the level and stage files; check V14 keeps this copy current.
 
 | Level | Stage | Error | Warning | Info | Hidden | None | Listed |
 |---|---|---|---|---|---|---|---|
-| Essential | default | 127 | 127 | 6 | 0 | 368 | 356 |
-| Essential | ci | 127 | 127 | 6 | 0 | 368 | 356 |
-| Essential | vnext | 219 | 35 | 6 | 0 | 368 | 448 |
-| Recommended | default | 138 | 304 | 120 | 17 | 49 | 114 |
-| Recommended | ci | 138 | 296 | 128 | 17 | 49 | 122 |
-| Recommended | vnext | 230 | 215 | 117 | 17 | 49 | 203 |
-| Strict | default | 138 | 415 | 44 | 4 | 27 | 89 |
-| Strict | ci | 138 | 404 | 55 | 4 | 27 | 100 |
-| Strict | vnext | 230 | 323 | 44 | 4 | 27 | 181 |
-| Complete | default | 138 | 431 | 56 | 1 | 2 | 105 |
-| Complete | ci | 138 | 420 | 67 | 1 | 2 | 116 |
-| Complete | vnext | 230 | 339 | 56 | 1 | 2 | 197 |
+| Essential | default | 127 | 127 | 6 | 0 | 374 | 359 |
+| Essential | ci | 127 | 127 | 6 | 0 | 374 | 359 |
+| Essential | vnext | 219 | 35 | 6 | 0 | 374 | 451 |
+| Recommended | default | 138 | 306 | 122 | 17 | 51 | 114 |
+| Recommended | ci | 138 | 297 | 131 | 17 | 51 | 123 |
+| Recommended | vnext | 230 | 217 | 119 | 17 | 51 | 203 |
+| Strict | default | 138 | 420 | 44 | 4 | 28 | 88 |
+| Strict | ci | 138 | 408 | 56 | 4 | 28 | 100 |
+| Strict | vnext | 230 | 328 | 44 | 4 | 28 | 180 |
+| Complete | default | 138 | 436 | 57 | 1 | 2 | 107 |
+| Complete | ci | 138 | 424 | 69 | 1 | 2 | 119 |
+| Complete | vnext | 230 | 344 | 57 | 1 | 2 | 199 |
 
 | File | Entries |
 |---|---|
-| `base/essential.ruleset.json` | 356 |
-| `base/recommended.ruleset.json` | 319 |
-| `base/strict.ruleset.json` | 134 |
-| `base/complete.ruleset.json` | 42 |
-| `stages/ci.json` | 11 |
+| `base/essential.ruleset.json` | 359 |
+| `base/recommended.ruleset.json` | 323 |
+| `base/strict.ruleset.json` | 137 |
+| `base/complete.ruleset.json` | 43 |
+| `stages/ci.json` | 12 |
 | `stages/vnext.json` | 95 |
 
-Reading the table: at Essential the ladder blocks CI on 254 diagnostics (127 Error, 127 Warning) and leaves 368 off; the 127 Errors are the 105 Error defaults of PerTenantExtensionCop and AppSourceCop that are not marketplace or baseline-missing checks, the 13 runtime failures of the `runtime` family, and nine rules placed above their author default because each proves a definite defect (AL0821, AA0211, AA0243, AS0103, PC0012, PC0017, PC0019, PC0020, PC0036). Recommended adds 11 Errors: the marketplace and baseline-missing checks and two rules whose failure only hits test code (AA0476, TA0002). On vNext 92 Warnings become Errors because the next platform raises them as compile errors. Recommended is the Rulebook opinion per rule, so its `Listed` column counts the 114 rules placed away from the analyzer default, most of them advice at Info where the author chose Warning. The two ids that stay off even in Complete are LC0054 (contradiction loser) and LC0089i (noise).
+Reading the table: at Essential the ladder blocks CI on 254 diagnostics (127 Error, 127 Warning) and leaves 374 off; the 127 Errors are the 105 Error defaults of PerTenantExtensionCop and AppSourceCop that are not marketplace or baseline-missing checks, the 13 runtime failures of the `runtime` family, and nine rules placed above their author default because each proves a definite defect (AL0821, AA0211, AA0243, AS0103, PC0012, PC0017, PC0019, PC0020, PC0036). Recommended adds 11 Errors: the marketplace and baseline-missing checks and two rules whose failure only hits test code (AA0476, TA0002). On vNext 92 Warnings become Errors because the next platform raises them as compile errors. Recommended is the Rulebook opinion per rule, so its `Listed` column counts the 114 rules placed away from the analyzer default, most of them advice at Info where the author chose Warning. The two ids that stay off even in Complete are LC0054 (contradiction loser) and LC0089i (noise).
 
 ## 5. Regenerating
 
 ```powershell
-pwsh tools/rulebook/Extract-Inventory.ps1   # from ../nav-sdk-source and ../Analyzers
+pwsh tools/rulebook/Extract-Inventory.ps1   # from ../nav-sdk-source and a release tag of ../Analyzers
 pwsh tools/rulebook/Build-Matrix.ps1
 pwsh tools/rulebook/Test-Rulebook.ps1
 pwsh tools/rulebook/Build-Template.ps1      # regenerates template/ and docs/levels/; commit them with docs/rulebook

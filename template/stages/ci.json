@@ -13,6 +13,7 @@
     { "id": "AL1029", "action": "Info", "justification": "The translation round trip runs apart from the code change; CI advises instead of blocking." },
     { "id": "AL1030", "action": "Info", "justification": "The translation round trip runs apart from the code change; CI advises instead of blocking." },
     { "id": "AL1412", "action": "Info", "justification": "The replacement of the pending element may not be released yet; CI advises instead of blocking." },
+    { "id": "PC0039", "action": "Info", "justification": "The translation file often comes from a translation round trip outside the code change; CI advises instead of blocking, like AL1026." },
     { "id": "LC0091", "action": "Info", "justification": "The translation round trip runs apart from the code change; CI advises instead of blocking." }
   ]
 }

@@ -23,12 +23,12 @@ Levels form a ladder. Each level is the level it is based on plus the rules it c
 
 The template ships four levels in one ladder:
 
-| Level | Intent | What is on | Default-stage counts (628 diagnostics) | Page |
+| Level | Intent | What is on | Default-stage counts (634 diagnostics) | Page |
 |---|---|---|---|---|
-| Essential (root) | You cannot ship without this. | Definite runtime failures, the deployment blockers of PerTenantExtensionCop and AppSourceCop except the marketplace and baseline checks, compiler warnings that become errors later, security exposures, dropped controls and broken configuration; everything else off. | 127 Error, 127 Warning, 6 Info, 368 None; the endpoint lists 356 | [essential.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/essential.md) |
-| Recommended | What a healthy project runs. | Decided rule by rule: likely bugs, performance, upgrade and user-facing defects block, good practice is advice, layout and noisy style wait for Strict. | 138 Error, 304 Warning, 120 Info, 17 Hidden, 49 None; lists 114 | [recommended.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/recommended.md) |
-| Strict | The quality gate. | Recommended with the advice a clean project satisfies raised to Warning, and the formatting, documentation and house-style rules added. | 138 Error, 415 Warning, 44 Info, 4 Hidden, 27 None; lists 89 | [strict.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/strict.md) |
-| Complete | Everything the analyzers can tell you. | Strict plus every opt-in rule; off only LC0054 and LC0089i. | 138 Error, 431 Warning, 56 Info, 1 Hidden, 2 None; lists 105 | [complete.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/complete.md) |
+| Essential (root) | You cannot ship without this. | Definite runtime failures, the deployment blockers of PerTenantExtensionCop and AppSourceCop except the marketplace and baseline checks, compiler warnings that become errors later, security exposures, dropped controls and broken configuration; everything else off. | 127 Error, 127 Warning, 6 Info, 374 None; the endpoint lists 359 | [essential.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/essential.md) |
+| Recommended | What a healthy project runs. | Decided rule by rule: likely bugs, performance, upgrade and user-facing defects block, good practice is advice, layout and noisy style wait for Strict. | 138 Error, 306 Warning, 122 Info, 17 Hidden, 51 None; lists 114 | [recommended.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/recommended.md) |
+| Strict | The quality gate. | Recommended with the advice a clean project satisfies raised to Warning, and the formatting, documentation and house-style rules added. | 138 Error, 420 Warning, 44 Info, 4 Hidden, 28 None; lists 88 | [strict.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/strict.md) |
+| Complete | Everything the analyzers can tell you. | Strict plus every opt-in rule; off only LC0054 and LC0089i. | 138 Error, 436 Warning, 57 Info, 1 Hidden, 2 None; lists 107 | [complete.md](https://github.com/ALCops/rulebook-engine/blob/main/docs/levels/complete.md) |
 
 Each engine page lists the entries of the level file grouped by analyzer, with the action of the level below ("From"), the new action ("To"), a `lowered` mark where the action goes down, the justification and the docs link, and the counts for every stage. The "lists" figure is the number of diagnostics the endpoint writes: an endpoint names only the rules whose action differs from the analyzer default. The engine pages describe the shipped levels. Every level of your settings, your own levels included, also gets a page on the dashboard of your site at `<baseUrl>/levels/<slug>/`, with the same facts for your rulebook ([dashboard.md](dashboard.md)).
 
@@ -139,18 +139,18 @@ Invoke-WebRequest https://raw.githubusercontent.com/ALCops/rulebook-engine/main/
 ../New-RulebookOffLevel.ps1
 ```
 
-It prints (*observed*, 605 of the 628 diagnostics are on by default):
+It prints (*observed*, 608 of the 634 diagnostics are on by default):
 
 ```text
-Wrote base/off.ruleset.json (605 ids at None)
+Wrote base/off.ruleset.json (608 ids at None)
 
 Paste this entry first into "levels" of .github/Rulebook-Settings.json:
     { "name": "Off", "description": "Every known diagnostic off. Opt in through overrides." },
 ```
 
-followed by the next steps of section 3. The script never edits the settings. Paste the entry first in `levels`, then take the branch route. Run it again at any time: it says `base/off.ruleset.json is current (605 ids at None)` and "Already listed in the settings as Off." In a clone with `core.autocrlf` true the file is checked out with CRLF line endings; the script treats that copy as current too and says so (`... only the line endings of the working copy differ`). A file that differs in content (an older catalog, your own edits) is refused unless you pass `-Force`, which overwrites your edits. `-Name` gives the level another name.
+followed by the next steps of section 3. The script never edits the settings. Paste the entry first in `levels`, then take the branch route. Run it again at any time: it says `base/off.ruleset.json is current (608 ids at None)` and "Already listed in the settings as Off." In a clone with `core.autocrlf` true the file is checked out with CRLF line endings; the script treats that copy as current too and says so (`... only the line endings of the working copy differ`). A file that differs in content (an older catalog, your own edits) is refused unless you pass `-Force`, which overwrites your edits. `-Name` gives the level another name.
 
-The update created `rulesets/off.ruleset.json`, `off.ci` and `off.vnext` with 605 entries each, three skeletons and `'off'` in the form, and left `base/off.ruleset.json` alone (*observed*): the file belongs to your repository.
+The update created `rulesets/off.ruleset.json`, `off.ci` and `off.vnext` with one entry per id of that file each, three skeletons and `'off'` in the form, and left `base/off.ruleset.json` alone (*observed*): the file belongs to your repository.
 
 Opt in with overrides scoped to `levels: ["off"]` ([overrides.md](overrides.md)), or by editing `base/off.ruleset.json`. Diagnostics that appear after the file was written are not in it. In the stages your quarantine policy names they arrive through quarantine and stay `None` ([quarantine.md](quarantine.md) section 2); in a stage the policy does not name, a new default-on rule is active at its analyzer default in Off until you add it to `base/off.ruleset.json` or override it. Two things to know:
 
@@ -222,7 +222,7 @@ After the update (or a local regeneration and the next update for the form):
 | "`<file>` names no stage of the settings, so its ids are not quarantined anywhere; ..." (C16, warning) | The quarantine file of a removed stage. | Delete it, or add the stage back. |
 | "`<id>` is `<Action>`, which level `<slug>` already gives" or "`<id>` is `<Action>`, which the analyzer default already gives" (C9, warning) | An entry in your level file repeats what the level below gives (for example in a House or alias file), or, in a root level file such as `base/off.ruleset.json`, what the analyzer default gives (for example after the catalog changed a default). | Remove the entry. |
 | "Updates available: run the Update Rulebook System Files workflow (`<n>` files)" (a warning annotation that does not fail Validate and does not count for `failOnWarning`, [updating.md](updating.md) section 3) | The settings changed the set and the generated files do not follow yet, or the template moved ([updating.md](updating.md) section 3). In the live run the change pull requests showed it with 7, 25, 8 and 11 files (*observed*). | Take the branch route (section 3). |
-| "_N of M endpoint tables of the effective diff were left out to keep this body below the GitHub limit; the job summary of the update run has them all._" | Large endpoints (an Off level lists 605 rules) in an update pull request. | Read the job summary of the update run. |
+| "_N of M endpoint tables of the effective diff were left out to keep this body below the GitHub limit; the job summary of the update run has them all._" | Large endpoints (an Off level lists 608 rules) in an update pull request. | Read the job summary of the update run. |
 | "No effective change." in an update that creates or deletes endpoints | The branch already declared the change; the effective diff compares inputs, not files (*observed*). | Nothing to fix; the change list shows the files. |
 | "Run the script from the root of a clone of your rulebook repository (the folder with .github/Rulebook-Settings.json and catalog/diagnostics.json): `<path>`" | `New-RulebookOffLevel.ps1` ran in another folder. | Change to the clone root, or pass `-RepositoryRoot`. |
 | "base/off.ruleset.json exists and differs; it is owned by this repository. Use -Force to overwrite it (your own edits in it are lost)" | The file was written from another catalog or edited since. | Keep it, or rerun with `-Force` to rewrite it from the current catalog. |
