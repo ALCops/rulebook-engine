@@ -42,7 +42,7 @@ BeforeDiscovery {
     $fixturesRoot = Join-Path $PSScriptRoot 'fixtures'
     # A group holds fixture folders; site-data and issues hold fixture files (their README.md describes them).
     $script:fileGroups = @('site-data', 'issues')
-    $script:folderCases = @(foreach ($group in 'repos', 'templates', 'matrix', 'deploy') {
+    $script:folderCases = @(foreach ($group in 'repos', 'templates', 'matrix', 'deploy', 'al') {
             foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $fixturesRoot $group) -Directory) { @{ Group = $group; Name = $folder.Name } }
         }) + @(foreach ($group in $fileGroups) {
             foreach ($file in Get-ChildItem -LiteralPath (Join-Path $fixturesRoot $group) -File | Where-Object Name -NE 'README.md') { @{ Group = $group; Name = $file.Name } }

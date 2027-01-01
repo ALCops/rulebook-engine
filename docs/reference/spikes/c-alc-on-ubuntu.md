@@ -1,6 +1,6 @@
 # Spike (c): alc on ubuntu
 
-> **Status:** done 2026-10-03. Issue [#21](https://github.com/ALCops/rulebook-engine/issues/21), part of WP01 ([#3](https://github.com/ALCops/rulebook-engine/issues/3)). Blocks: WP12 ([#14](https://github.com/ALCops/rulebook-engine/issues/14)); the compile recipe feeds spikes (a) and (f).
+> **Status:** done 2026-10-03. Issue [#21](https://github.com/ALCops/rulebook-engine/issues/21), part of WP01 ([#3](https://github.com/ALCops/rulebook-engine/issues/3)). Blocks: WP12 ([#14](https://github.com/ALCops/rulebook-engine/issues/14)); the compile recipe feeds spikes (a) and (f). Re-check after the move of `ubuntu-latest` to Ubuntu 26 ([#92](https://github.com/ALCops/rulebook-engine/issues/92)): pending the first run on the pull request, see [below](#re-check-on-ubuntu-26).
 
 ## Question
 
@@ -239,10 +239,16 @@ Yes. The stable `Microsoft.Dynamics.BusinessCentral.Development.Tools` 18.0.43.1
 ## Not covered
 
 - The `.Linux` variant of the tools package: the platform-neutral package worked, so it was not tried (per the protocol).
-- `ubuntu-26.04`: not available as `ubuntu-latest` yet; WP12 re-checks after the 2026-10-19 migration.
+- `ubuntu-26.04`: not available as `ubuntu-latest` yet; re-checked with #92, see [Re-check on Ubuntu 26](#re-check-on-ubuntu-26).
 - Prerelease tools (30.x): out of scope by decision (stable only); spike (b) downloads them for DLL inventory only.
 - Application symbols (`microsoft.application.symbols`): the fixture has no Base Application dependency.
 - AL1033 and AL0767 when the URL is an include in a local skeleton rather than the root path: spike (a).
+
+## Re-check on Ubuntu 26
+
+The `compile-fixture` job of `ci.yml` ([#92](https://github.com/ALCops/rulebook-engine/issues/92)) runs the recipe on the current `ubuntu-latest` with Development.Tools 18.1.43.24897, the latest stable version on nuget.org on 2027-01-01. Pending the first run on the pull request: runner image, default `dotnet`, the folder the shim loads and the symbols version.
+
+Observed while building the job (Windows 11, 18.1.43.24897, 2027-01-01): an endpoint served on `http://127.0.0.1:8787` is refused with AL1033, as root path and as the include of a local skeleton, and the server's log shows no request. The job therefore includes the staged endpoints by file path ([testing.md section 7.1](../testing.md#71-end-to-end-compile)).
 
 ## Artifacts
 

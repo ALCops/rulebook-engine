@@ -1,6 +1,6 @@
 # Testing
 
-How the engine is tested: the conventions the Pester suites follow, the fixtures and helpers they share, what CI reports, the no-network rule, the code paths no test reaches and why, and the heavier test layers that v1 leaves out. The decisions are [D9](../adr/0009-tooling-powershell-7-and-pester-on-ubuntu-runners.md), [D12](../adr/0012-testing-scope-for-v1-is-pester-unit-tests.md), [D39](../adr/0039-test-framework-is-pester-6.md) and [D51](../adr/0051-test-coverage-is-a-report-not-a-gate.md); the commands are in [CONTRIBUTING.md](../../CONTRIBUTING.md) sections 3 and 4.
+How the engine is tested: the conventions the Pester suites follow, the fixtures and helpers they share, what CI reports, the no-network rule, the code paths no test reaches and why, and the heavier test layers beyond Pester. The decisions are [D9](../adr/0009-tooling-powershell-7-and-pester-on-ubuntu-runners.md), [D12](../adr/0012-testing-scope-for-v1-is-pester-unit-tests.md), [D39](../adr/0039-test-framework-is-pester-6.md) and [D51](../adr/0051-test-coverage-is-a-report-not-a-gate.md); the commands are in [CONTRIBUTING.md](../../CONTRIBUTING.md) sections 3 and 4.
 
 > **Status:** written by WP12 ([#14](https://github.com/ALCops/rulebook-engine/issues/14)). Code: `tests/`, `tools/ci/Write-TestSummary.ps1`, the `test` job of `.github/workflows/ci.yml`. Everything below is derived from that code unless it says otherwise.
 
@@ -46,6 +46,7 @@ Everything under `tests/fixtures/`:
 | `ci/` | Trimmed captures of the NUnit and JaCoCo files Pester writes. | `Write-TestSummary.Tests.ps1`. |
 | `deploy/` | `template-main`, a mini template with every engine and template reference form the deploy rewrites, the forms it leaves alone and a binary PNG; `keep.txt`, a keep list with a nested entry. | `Rulebook.Deploy.Tests.ps1` (with bare template and engine repositories built in `TestDrive`). |
 | `site-data/` | `rulebook.json`, the site data export of `repos/valid-minimal` (`Export-RulebookSiteData` with `-GeneratedAt 2026-10-17T00:00:00Z`), and its [README](../../tests/fixtures/site-data/README.md) with the regeneration command. | `Rulebook.Site.Tests.ps1` (the drift test and the site builds), `tests/site/cart-core.test.mjs` (`tests/site/drawer-core.test.mjs`, the cart drawer, needs no fixture). |
+| `al/` | `compile`, an AL project with one codeunit whose unused variable raises AA0137 (the fixture of [spike (c)](spikes/c-alc-on-ubuntu.md)). | The `compile-fixture` job (section 7.1). |
 | `issues/` | Bodies of `rulebook-change` issues as GitHub renders the issue form: `rulebook-change-opened.md` (the body GitHub wrote for an issue from the form on the WP15 live run of 2026-10-18, byte for byte, without a final line end), a `_No response_` note, prose and two fences, no fence, no Changes section; each described in its [README](../../tests/fixtures/issues/README.md). | `Rulebook.Edit.Tests.ps1` (`ConvertFrom-RulebookIssueBody`, `Read-RulebookChangeSetText`); `ApplyChangeSet.Action.Tests.ps1` (`no-changes-section.md`; its other issues are built per test as JSON files for `-IssuePath`). |
 
 `tests/Fixtures.Tests.ps1` is the one place that says what each repository fixture is and proves: its kind, the exact unique findings of `Test-Rulebook`, and the list `Get-RulebookEndpointChange` would regenerate (or the error the generator throws). It also checks that the template fixtures validate and stay in step with the engine, that every folder under `repos/` has a row in that table and every row a folder, and that every fixture folder is used by a suite, a helper or `ci.yml` (a file of `site-data/` or `issues/` is also named in the README of its group).
@@ -84,7 +85,7 @@ No test talks to a server outside the runner. That is a rule kept by review, not
 - **Actions:** five of the six action suites pass `-ApiUrl 'http://127.0.0.1:9'` (a port that refuses every connection), so an unmocked call fails at once; the ScanDiagnostics suite stops before any request, at the token guard, an earlier outcome or the `-PublishCommand` seam. The ApplyChangeSet suite reads its issues from files (`-IssuePath`) and, for the API path, points `-ApiUrl` at a fake GitHub API it starts in the suite (`Start-FakeApi`: a `System.Net.HttpListener` on `localhost` with a free port, canned answers per method and path, every request recorded), so its requests never leave the runner either. The update reads `-TemplatePath` folders instead of downloading.
 - **git:** real git runs only against repositories in `TestDrive`: bare origins from `New-BareFixtureRepo`, with `Add-RejectPushHook` standing in for branch protection. The token reaches git only as an environment header, and the GitHub suite checks that it never lands in the git config of a clone.
 
-Real packages and real deploys run only in CI jobs and live runs: `scan-action` scans the real packages on nuget.org, `publish-action` installs the pinned Hugo from its GitHub release, builds the site, stages without deploying, serves the staging folder on `127.0.0.1` and runs the cart and drawer tests (`tests/site/cart-core.test.mjs`, `tests/site/drawer-core.test.mjs`) with `node --test tests/site/*.test.mjs` (Node of `ubuntu-latest`, no npm, no package), and the live runs of the mechanics pages ([update](update-mechanics.md), [scan](scan-mechanics.md), [change](change-mechanics.md)) exercised GitHub itself.
+Real packages and real deploys run only in CI jobs and live runs: `scan-action` scans the real packages on nuget.org, `compile-fixture` downloads the AL compiler and the platform symbols (section 7.1), `publish-action` installs the pinned Hugo from its GitHub release, builds the site, stages without deploying, serves the staging folder on `127.0.0.1` and runs the cart and drawer tests (`tests/site/cart-core.test.mjs`, `tests/site/drawer-core.test.mjs`) with `node --test tests/site/*.test.mjs` (Node of `ubuntu-latest`, no npm, no package), and the live runs of the mechanics pages ([update](update-mechanics.md), [scan](scan-mechanics.md), [change](change-mechanics.md)) exercised GitHub itself.
 
 ## 6. Accepted untested paths
 
@@ -189,19 +190,19 @@ The line numbers are those of the WP12 testing-docs pull request on its Linux CI
 
 ## 7. Later layers
 
-D12 keeps v1 at Pester unit tests. Three heavier layers were considered and are documented here, not built.
+D12 keeps v1 at Pester unit tests. Of the three heavier layers considered, the end-to-end compile is built as a CI job; the other two are documented here, not built.
 
 ### 7.1 End-to-end compile
 
-Compile a fixture AL project against the published endpoints with the real compiler, so that a ruleset the compiler rejects fails CI. [Spike (c)](spikes/c-alc-on-ubuntu.md) has the recipe and the observed results; it is not repeated here. The organization documentation ([template/docs/azure-devops.md](../../template/docs/azure-devops.md)) carries the plain-`alc` version for pipelines. In short:
+The `compile-fixture` job of [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) ([#92](https://github.com/ALCops/rulebook-engine/issues/92)) compiles `tests/fixtures/al/compile` with the real compiler against every endpoint the `publish-action` job staged, one compile per level and stage, so that a ruleset the compiler rejects fails the pull request. It runs on every pull request and push, after `publish-action`, and is not a required check. The recipe comes from [spike (c)](spikes/c-alc-on-ubuntu.md).
 
-- Install the stable `Microsoft.Dynamics.BusinessCentral.Development.Tools` as a global dotnet tool, pinned.
-- Download `System.app` from the MSSymbols flat2 feed (the index lists the newest version first).
-- Take the analyzers from the same TFM folder as the `alc.dll` the shim loads, resolved at run time.
-- AL1003 (an analyzer instance that cannot be created, for example analyzers taken from another TFM folder than the running `alc.dll`) leaves the exit code at 0 and drops the rules of that analyzer: grep the compile log for it. AL1022, AL1033 and AL0767 end the compile with exit 1 on their own.
-- Re-check the recipe after `ubuntu-latest` moves to Ubuntu 26 on 2026-10-19.
+- **Input.** The `publish-staging` artifact of `publish-action`. Each staged skeleton is copied with the published base URL of its include replaced by the path of the staging folder; the endpoints are the staged files, unchanged.
+- **Not over HTTP.** The endpoints are not read from `127.0.0.1`: the compiler refuses a loopback URL with AL1033 before it sends a request. In the source `RuleSetLoader.cs` fetches through the anti-SSRF policy `ExternalOnlyLatest`; observed on 2027-01-01 with 18.1.43.24897, as root path and as include, with no request in the server's log. So the job proves that the compiler accepts and applies the content of the endpoints, not that it can fetch them; the fetch from the two public hosts was observed in [spike (a)](spikes/a-hosts-and-skeleton-include.md).
+- **Checks.** Each compile must exit 0, its log must hold no AL1003 (an analyzer that does not load leaves the exit code at 0), and AA0137 must come out at the action `rulebook.json` gives that level and stage (`None` and `Hidden`: no line). At least one cell must differ from the analyzer default, otherwise the job fails because nothing shows that the ruleset was applied.
+- **Limits.** Only AA0137 is compared, and only CodeCop, UICop and PerTenantExtensionCop run. Every entry of every endpoint is still parsed: an action the compiler does not know ends the compile with AL1033 and exit 1.
+- **Pins.** `AL_TOOLS_VERSION` and `AL_PLATFORM_MAJOR` in the job, bumped by hand; the platform symbols are the newest stable version of that major on the MSSymbols feed. The analyzer folder is read at run time from the host trace of the `al` shim.
 
-Spin-off: [#92](https://github.com/ALCops/rulebook-engine/issues/92), post-v1.
+The job summary holds the runner image, the default `dotnet`, the folder the shim loads, the symbols version and the result per level and stage. The re-check on Ubuntu 26 is recorded in the [spike](spikes/c-alc-on-ubuntu.md#re-check-on-ubuntu-26).
 
 ### 7.2 Endpoint snapshots
 

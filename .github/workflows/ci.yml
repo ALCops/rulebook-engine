@@ -342,6 +342,110 @@ jobs:
           Write-Host "::error::Publish did not fail on template/ with an empty baseUrl (failure output: '$($env:FAILURE)')"
           exit 1
 
+  # The real compiler against the endpoints publish-action staged (#92): one compile per level and stage, so an endpoint
+  # alc rejects fails here. alc refuses a loopback URL (its anti-SSRF policy, AL1033), so each staged skeleton
+  # includes its staged endpoint by file path instead of over HTTP. Not a required check; testing.md section 7.1.
+  compile-fixture:
+    needs: publish-action
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Bumped by hand: the latest stable version on nuget.org, and the major of "platform" in the fixture's app.json.
+      AL_TOOLS_VERSION: 18.1.43.24897
+      AL_PLATFORM_MAJOR: '28'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the staging folder of publish-action
+        uses: actions/download-artifact@v8
+        with:
+          name: publish-staging
+          path: .ci-staging
+
+      # The analyzers must come from the target-framework folder of the alc.dll that runs (else AL1003), so the folder
+      # is read from the host trace of the al shim.
+      - name: Install the AL compiler
+        shell: bash
+        run: |
+          dotnet tool install --global Microsoft.Dynamics.BusinessCentral.Development.Tools --version "$AL_TOOLS_VERSION"
+          COREHOST_TRACE=1 "$HOME/.dotnet/tools/al" --version > "$RUNNER_TEMP/al-trace.log" 2>&1 || true
+          shim=$(grep -oE "$HOME/\.dotnet/tools/\.store/[^] ']*/altool\.dll" "$RUNNER_TEMP/al-trace.log" | head -1 || true)
+          if [ -z "$shim" ] || [ ! -f "$(dirname "$shim")/alc.dll" ]; then
+            echo "::error::no alc.dll next to the altool.dll the al shim loads ('$shim')"
+            tail -50 "$RUNNER_TEMP/al-trace.log"
+            exit 1
+          fi
+          AL_BIN=$(dirname "$shim")
+          echo "AL_BIN=$AL_BIN" >> "$GITHUB_ENV"
+          {
+            echo '### Compile fixture: environment'
+            echo ''
+            echo '| Item | Value |'
+            echo '|---|---|'
+            echo "| Runner image | ${ImageOS:-unknown} ${ImageVersion:-unknown} |"
+            echo "| Default dotnet | $(dotnet --version) |"
+            echo "| al | $("$HOME/.dotnet/tools/al" --version | tail -1) |"
+            echo "| Folder the shim loads | tools/${AL_BIN##*/tools/} |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Download the platform symbols
+        shell: bash
+        run: |
+          feed=https://pkgs.dev.azure.com/dynamicssmb2/DynamicsBCPublicFeeds/_packaging/MSSymbols/nuget/v3/flat2/microsoft.platform.symbols
+          version=$(curl -fsS --retry 3 "$feed/index.json" | jq -r --arg major "$AL_PLATFORM_MAJOR." \
+            '[.versions[] | select(startswith($major) and (contains("-") | not))] | sort_by(split(".") | map(tonumber)) | last // empty')
+          if [ -z "$version" ]; then echo "::error::no stable $AL_PLATFORM_MAJOR.x platform symbols on the MSSymbols feed"; exit 1; fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/platform.nupkg" "$feed/$version/microsoft.platform.symbols.$version.nupkg"
+          unzip -o -j "$RUNNER_TEMP/platform.nupkg" '*.app' -d "$RUNNER_TEMP/alpackages"
+          echo "| Platform symbols | $version |" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # AA0137 (the fixture's unused variable) must come out at the action rulebook.json gives its cell: a compile that
+      # exits 0 alone does not prove the ruleset was applied. AL1003 leaves the exit code at 0, so the log is searched.
+      - name: Compile the fixture with every staged level and stage
+        shell: pwsh
+        run: |
+          $failures = [System.Collections.Generic.List[string]]::new()
+          $staging = (Resolve-Path -LiteralPath .ci-staging).Path.Replace('\', '/')
+          $manifest = Get-Content -LiteralPath "$staging/rulebook.json" -Raw | ConvertFrom-Json -AsHashtable
+          $rule = $manifest['rules'] | Where-Object { $_['id'] -ceq 'AA0137' }
+          $analyzers = @('CodeCop', 'UICop', 'PerTenantExtensionCop' | ForEach-Object { "/analyzer:$env:AL_BIN/Microsoft.Dynamics.Nav.$_.dll" })
+          $work = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'compile') -Force
+          $lines = [System.Collections.Generic.List[string]]@('', '| Skeleton | AA0137 expected | AA0137 reported | Exit code |', '|---|---|---|---|')
+          $moved = 0
+          foreach ($level in $manifest['levels'].slug) {
+            foreach ($stage in $manifest['stages'].slug) {
+              $name = "$level.$stage"
+              $text = Get-Content -LiteralPath "$staging/skeletons/$name.ruleset.json" -Raw
+              if (-not $text.Contains("`"$($manifest['baseUrl'])/rulesets/")) { $failures.Add("skeletons/$name.ruleset.json does not include an endpoint of $($manifest['baseUrl'])"); continue }
+              $skeleton = Join-Path $work "$name.ruleset.json"
+              Set-Content -LiteralPath $skeleton -Value $text.Replace("`"$($manifest['baseUrl'])/", "`"$staging/")
+              Write-Host "::group::$name"
+              $log = @(dotnet "$env:AL_BIN/alc.dll" /project:tests/fixtures/al/compile "/packagecachepath:$env:RUNNER_TEMP/alpackages" "/out:$work/$name.app" $analyzers "/ruleset:$skeleton" 2>&1 | ForEach-Object { "$_" })
+              $code = $LASTEXITCODE
+              $log | Write-Host
+              Write-Host '::endgroup::'
+              $expected = $rule['cells'][$name]['action']
+              if ($expected -cne $rule['default']) { $moved++ }
+              # None and Hidden print nothing.
+              $wanted = if ($expected -cin 'None', 'Hidden') { 'nothing' } else { $expected.ToLowerInvariant() }
+              $found = @($log | Select-String -CaseSensitive -Pattern ': (error|warning|info) AA0137:' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+              $reported = if ($found.Count) { $found -join ', ' } else { 'nothing' }
+              if ($code -ne 0) { $failures.Add("${name}: alc exited with $code") }
+              if ($log -cmatch 'AL1003') { $failures.Add("${name}: an analyzer did not load (AL1003)") }
+              if ($reported -cne $wanted) { $failures.Add("${name}: AA0137 came out as $reported, expected $wanted ($expected)") }
+              $lines.Add("| $name | $expected | $reported | $code |")
+            }
+          }
+          # A cell at the analyzer default looks the same without a ruleset, so at least one must differ from it.
+          if ($moved -eq 0) { $failures.Add('AA0137 has its analyzer default in every cell, so no compile shows that the ruleset was applied: give the fixture another diagnostic') }
+          $lines | Write-Host
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value (($lines -join "`n") + "`n")
+          foreach ($failure in $failures) { Write-Host "::error::$failure" }
+          if ($failures.Count -gt 0) { exit 1 }
+
   update-action:
     runs-on: ubuntu-latest
     timeout-minutes: 15
