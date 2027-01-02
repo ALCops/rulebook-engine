@@ -105,7 +105,7 @@ The job summary lists every URL with its result, HTTP status, attempts and secon
 | `deploy` | `'true'` | `'false'` stages only: no preflight, no deploy or push, no check. The engine's `publish-action` CI job runs this way. |
 | `skipCheck` | `'false'` | `'true'` skips the reachability check. |
 | `checkWindowSeconds` | empty | How long the check waits for every URL, in seconds. Empty is 660 for `pages` and 360 for `dist-repo` (the stage output `checkWindowSeconds`). |
-| `token` | `github.token` | Token for the Pages preflight. |
+| `token` | `github.token` | Token for the Pages preflight. The stage step removes it from the environment before the script runs, so git and Hugo do not inherit it. |
 | `distToken` | empty | The `GHTOKENWORKFLOW` value that pushes to the dist repository of `dist-repo` (section 8). The template's workflow passes the secret only when `publish.target` is `dist-repo`. |
 | `hugoPath` | `'hugo'` | The Hugo that builds the site. `'hugo'` installs the pinned version on a Linux runner when `site.enabled` is true (off Linux an installed extended Hugo 0.156.0 or later is used as it is); any other value (a path to Hugo 0.156.0 or later, extended) is used as it is and nothing is installed. |
 
@@ -203,7 +203,7 @@ A private dist repository makes every raw URL `404` for the compiler; the check 
 
 - **Why not the comparison.** Leaving `generatedAt` out of the comparison needs a second notion of "changed" beside git's, which every file that repeats the time (the site pages on a target that serves HTML) would have to join. With the source time the plain `git status` stays the test, and a Pages deploy gets the same `rulebook.json` and the same times on its pages for the same commit.
 - **What still commits.** Every new commit in the rulebook repository changes `generatedAt`, so a run after one makes a commit even when the commit touched nothing that is published. The template's Publish workflow runs by itself only for pushes that touch a published path, the settings, `site/` or the workflow. A new engine version can change the staged files as well.
-- **Fallback.** Without a commit to read (the repository root is not in a git checkout, or git refuses the folder), the time is the current time, as before, and every run differs. A shallow checkout is enough: it has the commit of `HEAD`.
+- **Fallback.** Without a commit to read (the repository root is not in a git checkout, or git refuses the folder), the time is the current time, as before, every run differs, and the log line carries git's error ("detected dubious ownership" on a runner whose checkout belongs to another user). A shallow checkout is enough: it has the commit of `HEAD`.
 - **For a reader.** "Last published" on the landing page and "Generated" in the footer show the same value: the time of the published commit. When a run happened is in the run itself and, for this target, in the commit of the dist repository.
 
 ## 9. Manual run of #55 (dist-repo)

@@ -489,23 +489,30 @@ Describe 'Get-RulebookSourceTime' -Skip:($null -eq (Get-Command git -ErrorAction
         $env:GIT_COMMITTER_DATE = '2026-10-17T10:30:05+02:00'
         try { $null = New-FixtureGitRepo -Root $root } finally { $env:GIT_COMMITTER_DATE = $saved }
         foreach ($folder in $root, (Join-Path $root 'sub')) {
-            $time = Get-RulebookSourceTime -RepositoryRoot $folder
+            $source = Get-RulebookSourceTime -RepositoryRoot $folder
+            $source.Reason | Should-BeNull
+            $time = $source.Time
             $time.Kind | Should-Be ([System.DateTimeKind]::Utc)
             $time.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) | Should-Be '2026-10-17T08:30:05'
         }
     }
 
-    It 'gives $null for a folder that is no git checkout and for a repository without a commit' {
+    It 'gives no time and the error of git for a folder that is no git checkout and for a repository without a commit' {
         $root = Get-TestFolder
         [void](New-Item -ItemType Directory -Path $root -Force)
-        Get-RulebookSourceTime -RepositoryRoot $root | Should-BeNull
-        $null = Invoke-FixtureGit -Root $root -Arguments @('init', '-q')
-        Get-RulebookSourceTime -RepositoryRoot $root | Should-BeNull
+        foreach ($step in 'no checkout', 'no commit') {
+            if ($step -eq 'no commit') { $null = Invoke-FixtureGit -Root $root -Arguments @('init', '-q') }
+            $source = Get-RulebookSourceTime -RepositoryRoot $root
+            $source.Time | Should-BeNull
+            $source.Reason | Should-MatchString '\Agit log failed: fatal: .+'
+        }
     }
 
-    It 'gives $null when git cannot be started' {
+    It 'gives no time and the reason when git cannot be started' {
         Mock -ModuleName Rulebook.Publish Invoke-Git { throw 'git is not installed' }
-        Get-RulebookSourceTime -RepositoryRoot $TestDrive | Should-BeNull
+        $source = Get-RulebookSourceTime -RepositoryRoot $TestDrive
+        $source.Time | Should-BeNull
+        $source.Reason | Should-Be 'git cannot be started: git is not installed'
     }
 }
 

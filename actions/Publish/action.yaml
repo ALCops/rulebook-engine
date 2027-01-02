@@ -100,7 +100,10 @@ runs:
           BaseUrl        = $env:INPUT_BASEURL
           Target         = $env:INPUT_TARGET
           Deploy         = $env:INPUT_DEPLOY -eq 'true'
+          Token          = $env:INPUT_TOKEN
         }
+        # The token is a parameter from here on; the child processes (git, Hugo) do not inherit it.
+        Remove-Item -LiteralPath Env:INPUT_TOKEN -ErrorAction SilentlyContinue
         # The result object is the last pipeline output; anything a module emits before it is ignored.
         $result = @(& (Join-Path $env:GITHUB_ACTION_PATH 'Publish.ps1') @parameters)[-1]
         if ($null -eq $result -or $null -eq $result.PSObject.Properties['ExitCode']) { Write-Host '::error::Publish.ps1 returned no result'; exit 1 }

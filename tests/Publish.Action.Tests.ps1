@@ -110,6 +110,15 @@ Describe 'actions/Publish/action.yaml' {
         $yaml | Should-MatchString 'INPUT_BASEURL: \$\{\{ inputs\.baseUrl \}\}'
     }
 
+    It 'hands the token to the stage step as a parameter and removes it from the environment before the script runs (#123)' {
+        $text = [System.IO.File]::ReadAllText((Join-Path $actionDir 'action.yaml')).Replace("`r`n", "`n")
+        $start = $text.IndexOf('- name: Stage the published files')
+        $run = $text.Substring($start, $text.IndexOf('- name: Upload the Pages artifact') - $start)
+        $run | Should-MatchString '(?m)^          Token          = \$env:INPUT_TOKEN$'
+        $run | Should-MatchString '(?m)^        Remove-Item -LiteralPath Env:INPUT_TOKEN -ErrorAction SilentlyContinue$'
+        $run.IndexOf('Remove-Item') | Should-BeLessThan $run.IndexOf("'Publish.ps1'")
+    }
+
     It 'installs the pinned Hugo in a step before the stage step' {
         $yaml | Should-MatchString "(?ms)^    - name: Install Hugo\n      id: hugo\n      shell: pwsh\n      env:\n        INPUT_REPOSITORYROOT: \$\{\{ inputs\.repositoryRoot \}\}\n        INPUT_TARGET: \$\{\{ inputs\.target \}\}\n        INPUT_HUGOPATH: \$\{\{ inputs\.hugoPath \}\}\n        HUGO_VERSION: '0\.167\.0'\n        HUGO_SHA256: '2d012c4490248195e2db07e89ce7f76af8bead93233e930bdf3733c53acd3b23'\n      run: \|\n        \`$parameters = @\{\n          Phase          = 'Install'"
         $yaml.IndexOf('- name: Install Hugo') | Should-BeLessThan $yaml.IndexOf('- name: Stage the published files')
@@ -733,11 +742,11 @@ Describe 'Publish.ps1 -Phase Push' -Skip:($null -eq (Get-Command git -ErrorActio
         (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '2'
     }
 
-    It 'stages the current time outside a git checkout' {
+    It 'stages the current time outside a git checkout and logs the error of git' {
         $before = [datetime]::UtcNow.AddSeconds(-1)
         $stage = Invoke-Entry @{ RepositoryRoot = (Copy-Template -Dist -EmptyBaseUrl -NoSite) }
         $stage.Result.ExitCode | Should-Be 0
-        $line = @($stage.Lines | Where-Object { $_ -like 'generatedAt: * (the current time: no commit to read it from)' })
+        $line = @($stage.Lines | Where-Object { $_ -like 'generatedAt: * (the current time, so every run differs; git log failed: fatal: *)' })
         $line.Count | Should-Be 1
         $time = [datetimeoffset]::Parse(($line[0] -split ' ')[1], [cultureinfo]::InvariantCulture).UtcDateTime
         ($time -ge $before -and $time -le [datetime]::UtcNow) | Should-BeTrue

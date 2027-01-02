@@ -243,9 +243,9 @@ if ($Phase -eq 'Stage') {
             try {
                 # generatedAt is the time of the published commit, not of the run: an unchanged rulebook stages the same
                 # bytes, so the dist-repo push has nothing to commit (#175).
-                $sourceTime = Get-RulebookSourceTime -RepositoryRoot $root
-                $generatedAt = if ($null -ne $sourceTime) { $sourceTime } else { [datetime]::UtcNow }
-                Write-Host ('generatedAt: {0} ({1})' -f $generatedAt.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $(if ($null -ne $sourceTime) { 'the commit time of HEAD' } else { 'the current time: no commit to read it from' }))
+                $source = Get-RulebookSourceTime -RepositoryRoot $root
+                $generatedAt = if ($null -ne $source.Time) { $source.Time } else { [datetime]::UtcNow }
+                Write-Host ('generatedAt: {0} ({1})' -f $generatedAt.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $(if ($null -ne $source.Time) { 'the commit time of HEAD' } else { "the current time, so every run differs; $(ConvertTo-SingleLine $source.Reason)" }))
                 $siteModel = Read-RulebookSiteModel -RepositoryRoot $root -BaseUrl $resolvedBaseUrl -Inputs $inputs -Repository $Repository -GeneratedAt $generatedAt
                 $manifest = @(New-RulebookPublishStage -RepositoryRoot $root -BaseUrl $resolvedBaseUrl -OutputPath $StagingPath -Inputs $inputs -Repository $Repository -SiteModel $siteModel)
             } catch {

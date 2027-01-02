@@ -227,26 +227,28 @@ function Resolve-RulebookBaseUrl {
 function Get-RulebookSourceTime {
     <#
     .SYNOPSIS
-    The committer time of HEAD of the repository that holds -RepositoryRoot, in UTC; $null when there is none.
+    The committer time of HEAD of the repository that holds -RepositoryRoot: { Time, Reason }.
     .DESCRIPTION
     Publish writes it as generatedAt, so two runs of the same commit stage the same bytes and a dist-repo push has
-    nothing to commit (#175). $null outside a git checkout, in a repository without a commit, when git refuses the
-    folder and when git is not installed; the caller then decides (Publish uses the current time). A shallow checkout
+    nothing to commit (#175). Time is in UTC; it is $null outside a git checkout, in a repository without a commit,
+    when git refuses the folder (dubious ownership) and when git is not installed, and Reason then carries the error
+    of git. The caller decides what to use instead (Publish uses the current time and logs Reason). A shallow checkout
     has the commit of HEAD, so it is enough. Files changed after the commit do not move the time.
     #>
     [CmdletBinding()]
-    [OutputType([datetime])]
+    [OutputType([pscustomobject])]
     param([Parameter(Mandatory)][string]$RepositoryRoot)
     $root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RepositoryRoot)
     try {
         $log = Invoke-Git -Root $root -Arguments @('log', '-1', '--no-show-signature', '--format=%ct', 'HEAD')
     } catch {
-        Write-Verbose "git cannot be started: $($_.Exception.Message)"
-        return $null
+        return [pscustomobject]@{ Time = $null; Reason = "git cannot be started: $($_.Exception.Message)" }
     }
     $seconds = [long]0
-    if ($log.ExitCode -ne 0 -or -not [long]::TryParse($log.Output.Trim(), [ref]$seconds)) { return $null }
-    return [System.DateTimeOffset]::FromUnixTimeSeconds($seconds).UtcDateTime
+    if ($log.ExitCode -ne 0 -or -not [long]::TryParse($log.Output.Trim(), [ref]$seconds)) {
+        return [pscustomobject]@{ Time = $null; Reason = "git log failed: $(($log.Error + $log.Output).Trim())" }
+    }
+    return [pscustomobject]@{ Time = [System.DateTimeOffset]::FromUnixTimeSeconds($seconds).UtcDateTime; Reason = $null }
 }
 
 function ConvertTo-RulebookIndexHtml {
