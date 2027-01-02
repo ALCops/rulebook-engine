@@ -22,9 +22,23 @@ Your AL projects fetch their rules from URLs. This page explains where those URL
 | `<baseUrl>/rulesets/<level>.ruleset.json` and `<baseUrl>/rulesets/<level>.<stage>.ruleset.json` | The endpoints, exactly as committed in `rulesets/`. The `default` stage has no suffix. |
 | `<baseUrl>/skeletons/<level>.<stage>.ruleset.json` | The skeletons, with your `baseUrl` filled in. The copies in your repository keep the placeholder `{BASEURL}`. |
 
-Nothing else is published as a file: not your level and stage files, `overrides.json`, the quarantine files or the settings. Their content shows up only where the dashboard and `rulebook.json` describe it: the entries and justifications of the level and stage files, the overrides and the quarantine ids, and the justification text of overrides and quarantine entries only with `site.includeJustifications` set to `true` ([dashboard.md](dashboard.md) section 4). A level or stage you remove from the settings disappears from the site on the next run.
+Nothing else is published as a file: not your level and stage files, `overrides.json`, the quarantine files or the settings. Their content shows up only where the dashboard and `rulebook.json` describe it: the entries and justifications of the level and stage files, the overrides and the quarantine ids, and the justification text of overrides and quarantine entries only with `site.includeJustifications` set to `true` ([dashboard.md](dashboard.md) section 4) or, in the endpoint files, with `endpoints.includeJustifications` (below). A level or stage you remove from the settings disappears from the site on the next run.
 
 Publish never changes your repository. It publishes what is committed, and it stops when `rulesets/` is out of date instead of regenerating it. Endpoints only change through a pull request, where the Validate workflow shows the effective change per endpoint.
+
+### Justifications in the endpoints
+
+An endpoint lists the id and the action of each rule. To read there why a rule has its action, turn this on in `.github/Rulebook-Settings.json` (add the key if your settings are from before it existed):
+
+```json
+"endpoints": { "includeJustifications": true }
+```
+
+Each rule then also carries the `justification` of the entry that decided it: your override, the stage or level file, or the quarantine entry. A rule whose entry has no justification gets none, and neither does a rule that the `twins` setting turned off. The compiler ignores the text. It is off by default because the files grow (the largest shipped endpoint from 19 to 83 KB) and the dashboard already shows the justifications of the level and stage files.
+
+- **The text becomes public.** Anyone can read the endpoints, so the justifications of your overrides and quarantine entries (ticket numbers, customer names) are public too, even with `site.includeJustifications` set to `false`.
+- **Regenerate in the same pull request.** Changing the setting leaves `rulesets/` out of date, and Validate fails with C12 until it is regenerated: take the branch route of [levels.md](levels.md) section 3.
+- **A new justification is a change to publish.** With the setting on, a new text changes the endpoints where its entry decides the rule and the endpoint lists it, and Publish then runs by itself after the merge. An endpoint does not list a rule whose action is the analyzer default ([overrides.md](overrides.md) section 5), so a new text for such a rule changes no endpoint. The Change Rule and Apply Rulebook Change workflows regenerate the endpoints in their pull request. After an edit by hand of `overrides.json`, a quarantine file, or a level or stage file, regenerate the endpoints yourself in the same pull request (`Update-RulebookEndpoints`, or the branch route above); until then Validate fails with C12. The effective diff stays empty, because no action changes.
 
 ## 2. GitHub Pages
 

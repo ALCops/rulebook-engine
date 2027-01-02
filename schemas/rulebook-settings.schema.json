@@ -136,6 +136,14 @@
       },
       "additionalProperties": false
     },
+    "endpoints": {
+      "description": "The generated endpoints in rulesets/: includeJustifications true writes the justification of the input that decided each rule (level, stage, override or quarantine entry) into the public endpoint files. Absent means false (#162).",
+      "type": "object",
+      "properties": {
+        "includeJustifications": { "type": "boolean", "default": false }
+      },
+      "additionalProperties": false
+    },
     "site": {
       "description": "The dashboard site (D31, D35, D36).",
       "type": "object",

@@ -42,7 +42,7 @@ With entries, one per line, the layout the Change Rule workflow writes:
 | `id` | A diagnostic id: two or three capital letters, four digits, an optional `i` (`AL0432`, `PTE0011`, `LC0089i`). |
 | `action` | `Error`, `Warning`, `Info`, `Hidden` or `None`. `Default` is not an action. |
 | `levels`, `stages` | Selectors, [section 2](#2-selectors). Both are required. |
-| `justification` | Optional free text: why your organization made this decision. It stays in this file and in the Change Rule pull request; the endpoints do not carry it. |
+| `justification` | Optional free text: why your organization made this decision. It stays in this file and in the Change Rule pull request, unless `endpoints.includeJustifications` is `true` in your settings: then the public endpoints carry it too, so write nothing here that the outside world may not read ([hosting.md](hosting.md#justifications-in-the-endpoints) section 1). |
 
 The file is org-owned: the update never touches it ([updating.md](updating.md) section 1).
 
@@ -86,7 +86,7 @@ An override therefore beats everything: it can switch on a rule a level turns of
 
 An endpoint lists only the diagnostics whose action differs from the analyzer default. An override whose action is the default is valid, and its effect is that the diagnostic disappears from the endpoint: the compiler then applies the default by itself, and a project can switch it off with `suppressWarnings` in `app.json` ([al-project.md](al-project.md) section 6). The Change Rule pull request says so per endpoint: "now unlisted in recommended.ci: Warning equals the analyzer default".
 
-A new entry that would change no endpoint, because the levels or a more specific entry already give that action everywhere it applies, is not written by the workflow, and neither is an entry it would leave as it is. Everything else is written even when no endpoint changes: a remove, a new action for an existing entry that a more specific entry hides, a new justification, removed duplicates ([changing-a-rule.md](changing-a-rule.md) section 5).
+A new entry that would change no endpoint, because the levels or a more specific entry already give that action everywhere it applies, is not written by the workflow, and neither is an entry it would leave as it is. Everything else is written even when no endpoint changes: a remove, a new action for an existing entry that a more specific entry hides, a new justification, removed duplicates ([changing-a-rule.md](changing-a-rule.md) section 5). This also holds with `endpoints.includeJustifications` on: an override that only repeats the action a rule already has, to give it your own justification, is not written, and the endpoint keeps the text of the entry that decides the rule.
 
 ## 6. Editing by hand
 

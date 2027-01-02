@@ -35,7 +35,7 @@ The matrix in `matrix/` remains the only place where a shipped placement is deci
 | Organization repository | `overrides.json` | Organization overrides with scope selectors. Org-owned, written by ChangeRule. | 1 |
 | Organization repository | `quarantine.<stage>.json` | Ids held at `None` for that stage until a level file mentions them. One per stage in the settings, `default` included. Org-owned, written by the scan. | 3 |
 | Organization repository | `catalog/diagnostics.json` | Every known id with `defaultSeverity` and `enabledByDefault`; the source of the analyzer default at generation time. | 1 |
-| Organization repository, published | `rulesets/<level>.ruleset.json`, `rulesets/<level>.<stage>.ruleset.json` | The generated endpoints: the ids whose effective action differs from the analyzer default, no justification. One per level for the `default` stage, one per level and other stage. Committed and published. | 12 |
+| Organization repository, published | `rulesets/<level>.ruleset.json`, `rulesets/<level>.<stage>.ruleset.json` | The generated endpoints: the ids whose effective action differs from the analyzer default, no justification unless `endpoints.includeJustifications` is true. One per level for the `default` stage, one per level and other stage. Committed and published. | 12 |
 | Organization repository, published | `skeletons/<level>.<stage>.ruleset.json` | The file an AL project copies: one include of the endpoint URL, project exceptions in `rules`. The stage suffix is always present here. | 12 |
 
 The shipped files today: `essential` 359 entries, `recommended` 323, `strict` 137, `complete` 43, `stages/ci.json` 12, `stages/vnext.json` 95 (the file table in `matrix/counts.md`).
@@ -90,14 +90,14 @@ Quarantine entries carry `id` and an optional `justification` only; the action i
 |---|---|
 | `base/<level>.ruleset.json` | `{ "id": "AL0200", "action": "Warning", "justification": "A property Microsoft has obsoleted will be removed in a later version; an upgrade risk a healthy project fixes, Warning from Recommended." }` |
 | `stages/<stage>.json` | `{ "id": "AL0432", "action": "Info", "justification": "A team cannot always replace the object marked for removal in the same change; CI advises instead of blocking." }` (the stage sentence of the matrix row) |
-| `rulesets/` | `{ "id": "AL0432", "action": "Info" }` |
+| `rulesets/` | `{ "id": "AL0432", "action": "Info" }`; with `endpoints.includeJustifications` true also the `justification` of the entry that decided the action |
 | `base/twins.json` | `{ "pte": "PTE0011", "appsource": "AS0048", "title": "The publisher name is too long" }` inside `pairs` |
 | `overrides.json` | `{ "id": "AL0432", "action": "None", "levels": ["*"], "stages": ["ci"], "justification": "Obsoletion backlog tracked in DEV-1234" }` |
 | `quarantine.<stage>.json` | `{ "id": "LC0099", "justification": "New in alcops.analyzers 1.4.0-beta.1 (prerelease), quarantined 2026-10-01. Review and adopt." }` |
 | `catalog/diagnostics.json` | `{ "id": "AL0432", "analyzer": "Compiler", "defaultSeverity": "Warning", "enabledByDefault": true, ... }` |
 
 - `action` is one of `Error`, `Warning`, `Info`, `Hidden`, `None`; never `Default`.
-- The compiler ignores `justification`; level, stage and override files keep it for readers, endpoints drop it. It is optional in every file that may carry one (D37, D40); the engine always writes one into the shipped level and stage files.
+- The compiler ignores `justification`; level, stage and override files keep it for readers, endpoints drop it unless `endpoints.includeJustifications` is true in the settings (#162). It is optional in every file that may carry one (D37, D40); the engine always writes one into the shipped level and stage files.
 - File-level fields: `name` is `Rulebook <Level> / <Stage>` with the display names (for example `Rulebook Recommended / CI`); `description` names the level and stage by slug and, for generated endpoints, the `twins` setting in effect and the files folded in: the chain files root first, the stage file (none for `default`), `overrides.json` and the stage's quarantine file. The input files are named by role whether or not they exist in the repository (a missing overrides or quarantine file counts as empty). The text depends on the inputs only, so regenerating unchanged inputs gives the same bytes.
 
 ## 5. Examples

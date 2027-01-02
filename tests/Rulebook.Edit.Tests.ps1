@@ -375,6 +375,16 @@ Describe 'Invoke-RulebookChangeSet' {
         @($file.Rules | ForEach-Object Justification) | Should-BeCollection @('X', 'd2')
     }
 
+    It 'rewrites the endpoints for a new justification when they carry it (#162)' {
+        $root = Copy-Minimal
+        Edit-FixtureJson -Path (Join-Path $root '.github' 'Rulebook-Settings.json') -Script { $_['endpoints'] = @{ includeJustifications = $true } }
+        $null = Update-RulebookEndpoints -RepositoryRoot $root
+        $plan = Invoke-Change -Root $root -RuleId 'LC0029' -Action 'None' -Levels 'recommended' -Stages 'ci' -Justification 'New text'
+        $plan.Valid | Should-BeTrue
+        $plan.Items[0].ChangedEndpoints | Should-BeCollection @()
+        @($plan.Changes | ForEach-Object File) | Should-BeCollection @('overrides.json', 'rulesets/recommended.ci.ruleset.json')
+    }
+
     It 'says a given justification was not stored when the new entry is dead' {
         $plan = Invoke-Change -Root (Copy-Minimal) -RuleId 'AA0001' -Action 'Warning' -Levels 'strict' -Stages 'ci' -Justification 'Why'
         $plan.NoOp | Should-BeTrue

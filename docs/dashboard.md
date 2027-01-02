@@ -540,7 +540,7 @@ Outside GitHub Enterprise Cloud a Pages site is public: public repository on eve
 | Quarantine justification text | **no** | Same, and it names package versions and dates |
 | Open issues and pull requests | no | The site reflects the default branch; GitHub shows pending work |
 
-`rulebook.json` and `catalog/diagnostics.json` are published on every run, also with `site.enabled: false`; the setting decides only the HTML. The level and stage justifications in `rulebook.json` come from files that are public already; the override and quarantine justifications are written only with `site.includeJustifications: true`. An organization that wants none of the HTML sets `site.enabled: false` and keeps the WP05 index page. There is no other access control; a password-protected page was rejected in the interview.
+`rulebook.json` and `catalog/diagnostics.json` are published on every run, also with `site.enabled: false`; the setting decides only the HTML. The level and stage justifications in `rulebook.json` come from files that are public already; the override and quarantine justifications are written only with `site.includeJustifications: true`. The endpoint files have their own switch, `endpoints.includeJustifications` (default false, [#162](https://github.com/ALCops/rulebook-engine/issues/162)): with it on, the justification text of the overrides and quarantine entries that decide a rule is public in `rulesets/` whatever the site setting says. The site reads the inputs, not the endpoint files, so it shows the same either way. An organization that wants none of the HTML sets `site.enabled: false` and keeps the WP05 index page. There is no other access control; a password-protected page was rejected in the interview.
 
 ## 11. Open questions
 

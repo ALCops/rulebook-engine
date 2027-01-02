@@ -143,14 +143,14 @@ The schemas live in the engine under `schemas/` and are served over raw URLs fro
 | `rulebook-scan-state.schema.json` | `https://raw.githubusercontent.com/ALCops/rulebook-engine/main/schemas/rulebook-scan-state.schema.json` | `catalog/scan-state.json` (closed) |
 | `rulebook-changeset.schema.json` | `https://raw.githubusercontent.com/ALCops/rulebook-engine/main/schemas/rulebook-changeset.schema.json` | The change set the dashboard cart puts into the `changes` field of the `rulebook-change` issue form ([dashboard.md](../dashboard.md) section 6; closed, shipped with WP14, applied by the ApplyChangeSet action, WP15) |
 
-A tool that validates files in an organization repository uses the profile file for the folder; the hub accepts a file that matches any profile (an endpoint rule with a `justification` passes it through the delta profile), so it is for editors only and is never the `$schema` of a generated file.
+A tool that validates files in an organization repository uses the profile file for the folder; the hub accepts a file that matches any profile (a level file passes it whatever folder it is in), so it is for editors only and is never the `$schema` of a generated file.
 
 The ruleset profiles:
 
 | Profile | Folders | Required | Forbidden | `justification` on a rule |
 |---|---|---|---|---|
 | delta | `base/`, `stages/` | `name`, `rules` | `includedRuleSets`, `generalAction` | optional (D40) |
-| endpoint | `rulesets/` | `name`, `rules` | `includedRuleSets`, `generalAction`, `justification` | forbidden |
+| endpoint | `rulesets/` | `name`, `rules` | `includedRuleSets`, `generalAction` | optional; the generator writes it only with `endpoints.includeJustifications` true ([#162](https://github.com/ALCops/rulebook-engine/issues/162)) |
 | skeleton | `skeletons/`, `.rulebook/` | `name`, exactly one `includedRuleSets` entry with action `Default` and a `path` | `generalAction` | optional |
 
 Every rule is `{ id, action }` plus the optional `justification` where allowed, nothing else. `id` matches `^[A-Z]{2,3}[0-9]{4}i?$` (`PTE0011`, `LC0089i`); `action` is `Error`, `Warning`, `Info`, `Hidden` or `None`, never `Default`. Overrides selectors are arrays only: `["*"]` or a non-empty list of distinct slugs. A quarantine entry has no `action`.
@@ -178,7 +178,7 @@ What the schemas cannot check, and the validation check that does (ARCHITECTURE.
 | `count` in `base/twins.json` equals the number of pairs | C14 |
 | Every `quarantine.<x>.json` names a stage of the settings | C16 |
 
-The settings schema is closed: an unknown key at the top level or in `publish`, `quarantine`, `commitOptions`, `site`, `update` or `scan` is an error, and a work package that needs a new key adds it to the schema in its own pull request. `publish.target` requires its own fields (`dist-repo`: `repository`, `branch`; `azure-blob`: `storageAccount`, `container`; `gist`: `gistId`); the fields of another target are allowed and ignored. The catalog schema is minimal: `id`, `defaultSeverity` and `enabledByDefault` are required per entry, the other known fields are typed (the scan fields of WP08 included: `firstStableVersion`, `advertised`, `deprecated` and the closed `defaultChanges` elements), and a later scan may add more. The scan-state schema is closed.
+The settings schema is closed: an unknown key at the top level or in `publish`, `quarantine`, `commitOptions`, `endpoints`, `site`, `docs`, `update` or `scan` is an error, and a work package that needs a new key adds it to the schema in its own pull request. `publish.target` requires its own fields (`dist-repo`: `repository`, `branch`; `azure-blob`: `storageAccount`, `container`; `gist`: `gistId`); the fields of another target are allowed and ignored. The catalog schema is minimal: `id`, `defaultSeverity` and `enabledByDefault` are required per entry, the other known fields are typed (the scan fields of WP08 included: `firstStableVersion`, `advertised`, `deprecated` and the closed `defaultChanges` elements), and a later scan may add more. The scan-state schema is closed.
 
 The fixtures under `tests/fixtures/schemas/<valid|invalid>/<schema-basename>/<reason>.json` show what each schema accepts and rejects; `tests/Schemas.Tests.ps1` runs them.
 
