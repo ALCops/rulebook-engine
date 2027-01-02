@@ -64,7 +64,7 @@ Work found while doing an issue becomes its own issue (issue form *Task or spin-
 A work package issue is done when all of the following hold:
 
 1. Every deliverable in its section 5 exists in the named repository.
-2. Every acceptance criterion in its section 6 is ticked in the `## Acceptance` section of the pull request, with its evidence on the line (log excerpt, screenshot or test name); only a box deferred with `After release:` or `In <owner/repo>:` may stay open ([CONTRIBUTING.md](CONTRIBUTING.md) section 7).
+2. Every acceptance criterion in its section 6 is ticked in the `## Acceptance` section of the pull request, with its evidence on the line (log excerpt, screenshot or test name); only a box deferred with `After release:` or `In <owner/repo>:` may stay open, and the pull request does not merge and does not say `Closes` while any other box is unticked ([CONTRIBUTING.md](CONTRIBUTING.md) section 7).
 3. The Pester tests listed in its section 7 exist and are green on `ubuntu-latest` in the engine CI.
 4. `Invoke-ScriptAnalyzer` reports no error or warning on the touched `.ps1` and `.psm1` files.
 5. Docs touched by the issue are updated: `docs/ARCHITECTURE.md` when the design changed, a new record under `docs/adr/` when a decision was taken, the user docs in `template/docs/` when behaviour visible to an organization changed. Design notes in the issue that describe the target design are lifted into `docs/`.

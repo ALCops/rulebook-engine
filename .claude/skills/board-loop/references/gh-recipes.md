@@ -82,14 +82,17 @@ gh pr checks <n> -R <owner/repo> --watch --fail-fast    # run in the background;
 
 ## R8. Acceptance gate, then squash-merge
 
-The gate reads the body as GitHub has it (after every PATCH and any tick the maintainer made) and passes only when the `## Acceptance` section exists and every unticked box in it is deferred with `After release:` or `In <owner>/<repo>:`. Run it with the Bash tool; exit 0 is a pass, exit 1 a refusal with the reason on stdout:
+The gate reads the body as GitHub has it (after every PATCH and any tick the maintainer made) and passes only when the `## Acceptance` section exists, holds at least one box or the line `none in the issue`, and every unticked box in it is deferred with `After release:` or `In <owner>/<repo>:`. Run it with the Bash tool; exit 0 is a pass, exit 1 a refusal with the reason on stdout:
 
 ```sh
 gh api repos/<owner/repo>/pulls/<n> --jq .body | tr -d '\r' | awk '
   /^## / { acc = ($0 == "## Acceptance"); if (acc) seen = 1; next }
+  acc && (/^[[:space:]]*[-*] \[[ xX]\]/ || /none in the issue/) { items = 1 }
   acc && /^[[:space:]]*[-*] \[ \]/ && !/^[[:space:]]*[-*] \[ \] (After release|In [^ :]+\/[^ :]+):/ { print "unticked: " $0; bad = 1 }
-  END { if (!seen) { print "refused: no ## Acceptance section"; bad = 1 } else if (!bad) print "gate: pass"; exit bad }'
+  END { if (!seen) { print "refused: no ## Acceptance section"; bad = 1 } else if (!items) { print "refused: empty ## Acceptance section"; bad = 1 } else if (!bad) print "gate: pass"; exit bad }'
 ```
+
+Boxes are `- [ ]` at the start of a line, as the template writes them; a fenced log in the section must not contain a `## ` line.
 
 A refusal is never worked around: no merge, step 7 (held on acceptance). The gate does not judge evidence or reasons; the reviewer does (step 5).
 

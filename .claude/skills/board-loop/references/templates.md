@@ -89,7 +89,7 @@ Open: none | <finding and the evidence it is not a defect>
 
 - #<n> <title>
 
-Closes #<issue> | Part of #<issue> (<repo> follows | after release)
+Closes #<issue> | Part of #<issue> (<repo> follows | after release | <repo> follows; after release | held on acceptance)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
