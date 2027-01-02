@@ -71,9 +71,81 @@ Describe 'Invoke-Git' -Skip:$gitMissing {
 
     It 'starts git with -C and the root first and without a credential prompt' {
         $info = InModuleScope Rulebook.Common { New-GitStartInfo -Root 'some/root' -Arguments @('status') }
-        $info.FileName | Should-Be 'git'
+        $name = if ($IsWindows) { 'git.exe' } else { 'git' }
+        [System.IO.Path]::IsPathRooted($info.FileName) | Should-BeTrue
+        $info.FileName | Should-Be @(Get-Command $name -CommandType Application)[0].Source
         @($info.ArgumentList) | Should-BeCollection @('-C', 'some/root', 'status')
         $info.Environment['GIT_TERMINAL_PROMPT'] | Should-Be '0'
+    }
+
+    It 'throws when git is not on PATH' {
+        Mock Get-Command -ModuleName Rulebook.Common -ParameterFilter { $Name -like 'git*' } { }
+        { Invoke-Git -Root $root -Arguments @('--version') } | Should-Throw -ExceptionMessage 'git* is not found on PATH'
+    }
+
+    It 'skips a git.cmd on PATH for the git.exe after it, and throws when there is only the git.cmd' -Skip:(-not $IsWindows) {
+        $shim = Get-TestFolder
+        Write-FixtureText -Path (Join-Path $shim 'git.cmd') -Text "@echo shim`r`n"
+        $saved = $env:PATH
+        try {
+            $env:PATH = "$shim;$saved"
+            (Invoke-Git -Root $root -Arguments @('--version')).Output | Should-BeLikeString 'git version *'
+            $env:PATH = $shim
+            { Invoke-Git -Root $root -Arguments @('--version') } | Should-Throw -ExceptionMessage 'git.exe is not found on PATH'
+        } finally {
+            $env:PATH = $saved
+        }
+    }
+
+    Context 'a file named git in the current directory of the process (#192)' {
+        BeforeAll {
+            # On Linux a script that writes a marker; on Windows a git.exe that is no program, so starting it throws.
+            $script:planted = Get-TestFolder
+            $script:marker = Join-Path $planted 'marker.txt'
+            if ($IsWindows) {
+                Write-FixtureText -Path (Join-Path $planted 'git.exe') -Text "not a program`n"
+            } else {
+                Write-FixtureText -Path (Join-Path $planted 'git') -Text "#!/bin/sh`necho planted > '$marker'`n"
+                & chmod +x (Join-Path $planted 'git')
+            }
+        }
+
+        BeforeEach {
+            # The directory of the process: Push-Location only moves the PowerShell location. With
+            # NoDefaultCurrentDirectoryInExePath set, Windows leaves the current directory out of its lookup.
+            $script:savedDirectory = [System.Environment]::CurrentDirectory
+            $script:savedNoDefault = $env:NoDefaultCurrentDirectoryInExePath
+            $env:NoDefaultCurrentDirectoryInExePath = $null
+            [System.Environment]::CurrentDirectory = $planted
+            Remove-Item -LiteralPath $marker -ErrorAction Ignore
+        }
+
+        AfterEach {
+            [System.Environment]::CurrentDirectory = $savedDirectory
+            $env:NoDefaultCurrentDirectoryInExePath = $savedNoDefault
+        }
+
+        It 'is what Process.Start runs for the bare name git' {
+            $info = [System.Diagnostics.ProcessStartInfo]::new('git')
+            $info.ArgumentList.Add('--version')
+            $info.RedirectStandardOutput = $true
+            $info.UseShellExecute = $false
+            if ($IsWindows) {
+                { [System.Diagnostics.Process]::Start($info) } | Should-Throw
+            } else {
+                $process = [System.Diagnostics.Process]::Start($info)
+                $process.StandardOutput.ReadToEnd() | Should-Be ''
+                $process.WaitForExit()
+                Test-Path -LiteralPath $marker | Should-BeTrue
+            }
+        }
+
+        It 'is not run by Invoke-Git' {
+            $result = Invoke-Git -Root $root -Arguments @('--version')
+            $result.ExitCode | Should-Be 0
+            $result.Output | Should-BeLikeString 'git version *'
+            Test-Path -LiteralPath $marker | Should-BeFalse
+        }
     }
 }
 

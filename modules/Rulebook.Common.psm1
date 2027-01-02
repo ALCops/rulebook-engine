@@ -74,17 +74,30 @@ function Format-EngineRawUrl {
     return $script:EngineRawUrl -f (Resolve-RulebookRef $Ref), $Folder, $Name
 }
 
+function Get-GitPath {
+    # The full path of the first git on PATH; throws when there is none. Process.Start with a bare name looks in the
+    # current directory of the process before PATH, on Linux and on Windows, and on a runner that is the checkout of
+    # the organization repository: a file named git in its root would run with the token environment (#192). On
+    # Windows only git.exe counts, as for the bare name: a full path to a git.cmd shim would start, through cmd.exe,
+    # which reads the arguments again. docs/reference/testing.md section 1.1 has the sources.
+    $name = if ($IsWindows) { 'git.exe' } else { 'git' }
+    # Get-Command returns every match on PATH, in PATH order.
+    $command = Get-Command -Name $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $command) { throw "$name is not found on PATH" }
+    return $command.Source
+}
+
 function New-GitStartInfo {
-    # The start info of one git process: 'git -C <Root> <Arguments>', output and error redirected and decoded as UTF-8
-    # independent of the console code page, no credential prompt, then the extra environment of this process only
-    # (the token header of Rulebook.GitHub).
+    # The start info of one git process: 'git -C <Root> <Arguments>' with git by its full path (Get-GitPath), output
+    # and error redirected and decoded as UTF-8 independent of the console code page, no credential prompt, then the
+    # extra environment of this process only (the token header of Rulebook.GitHub).
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Builds a ProcessStartInfo object; changes no state')]
     param(
         [Parameter(Mandatory)][string]$Root,
         [Parameter(Mandatory)][string[]]$Arguments,
         [System.Collections.IDictionary]$Environment
     )
-    $info = [System.Diagnostics.ProcessStartInfo]::new('git')
+    $info = [System.Diagnostics.ProcessStartInfo]::new((Get-GitPath))
     $info.ArgumentList.Add('-C')
     $info.ArgumentList.Add($Root)
     foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
@@ -178,8 +191,10 @@ function Invoke-Git {
     .SYNOPSIS
     Runs git in Root and returns { ExitCode, Output, Error }; a non-zero exit code does not throw.
     .DESCRIPTION
-    Output and error are decoded as UTF-8 independent of the console code page. GIT_TERMINAL_PROMPT is 0, and the
-    entries of -Environment are set for this git process only, never in the session.
+    git is started by the full path of the first git on PATH (git.exe on Windows), so a file named git in the current
+    directory never runs; without git on PATH it throws. Output and error are decoded as UTF-8 independent of the
+    console code page. GIT_TERMINAL_PROMPT is 0, and the entries of -Environment are set for this git process only,
+    never in the session.
     #>
     [CmdletBinding()]
     param(
