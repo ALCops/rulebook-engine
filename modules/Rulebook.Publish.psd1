@@ -14,6 +14,7 @@
         'Get-PagesPreflightResult'
         'Get-RulebookDistTarget'
         'Get-RulebookPublishCheckWindow'
+        'Get-RulebookSourceTime'
         'Invoke-PagesPreflight'
         'New-RulebookPublishStage'
         'Publish-RulebookDistRepository'

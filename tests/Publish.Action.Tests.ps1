@@ -701,6 +701,48 @@ Describe 'Publish.ps1 -Phase Push' -Skip:($null -eq (Get-Command git -ErrorActio
         (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '2'
     }
 
+    It 'commits once for two runs of an unchanged rulebook, and again after a new commit (#175)' {
+        $root = Copy-Template -Dist -EmptyBaseUrl -NoSite
+        $bare = New-EmptyBare
+        $saved = $env:GIT_COMMITTER_DATE
+        try {
+            # Commit times in the past: a run that wrote the current time would differ from them and between runs.
+            $env:GIT_COMMITTER_DATE = '2026-10-17T10:30:05+02:00'
+            $null = New-FixtureGitRepo -Root $root
+            $pushed = foreach ($run in 1, 2) {
+                $stage = Invoke-Entry @{ RepositoryRoot = $root }
+                $stage.Result.ExitCode | Should-Be 0
+                $stage.Lines | Should-ContainCollection @('generatedAt: 2026-10-17T08:30:05Z (the commit time of HEAD)')
+                $text = Get-Content -LiteralPath (Join-Path $stage.Result.StagingPath 'rulebook.json') -Raw
+                $text | Should-MatchString '\A\{\n  "generatedAt": "2026-10-17T08:30:05Z",\n'
+                $push = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = $stage.Result.StagingPath; DistRemoteUrl = $bare }
+                $push.Result.ExitCode | Should-Be 0
+                $push.Result.Push.Pushed
+            }
+            $pushed | Should-BeCollection @($true, $false)
+            (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '1'
+
+            $env:GIT_COMMITTER_DATE = '2026-10-18T09:00:00Z'
+            $null = New-FixtureGitRepo -Root $root -Message 'next'
+        } finally {
+            $env:GIT_COMMITTER_DATE = $saved
+        }
+        $stage = Invoke-Entry @{ RepositoryRoot = $root }
+        $push = Invoke-Entry @{ Phase = 'Push'; RepositoryRoot = $root; StagingPath = $stage.Result.StagingPath; DistRemoteUrl = $bare }
+        @($push.Result.Push.Modified) | Should-BeCollection @('rulebook.json')
+        (Invoke-FixtureGit -Root $bare -Arguments @('rev-list', '--count', 'refs/heads/main')) | Should-Be '2'
+    }
+
+    It 'stages the current time outside a git checkout' {
+        $before = [datetime]::UtcNow.AddSeconds(-1)
+        $stage = Invoke-Entry @{ RepositoryRoot = (Copy-Template -Dist -EmptyBaseUrl -NoSite) }
+        $stage.Result.ExitCode | Should-Be 0
+        $line = @($stage.Lines | Where-Object { $_ -like 'generatedAt: * (the current time: no commit to read it from)' })
+        $line.Count | Should-Be 1
+        $time = [datetimeoffset]::Parse(($line[0] -split ' ')[1], [cultureinfo]::InvariantCulture).UtcDateTime
+        ($time -ge $before -and $time -le [datetime]::UtcNow) | Should-BeTrue
+    }
+
     It 'fails token without the secret, naming the secret of ghTokenWorkflowSecretName and the dist repository' {
         $root = Copy-Template -Dist -NoSite
         Edit-FixtureJson -Path (Join-Path $root '.github' 'Rulebook-Settings.json') -Script { $_.ghTokenWorkflowSecretName = 'RULEBOOK_TOKEN' }

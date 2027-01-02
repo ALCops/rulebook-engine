@@ -481,6 +481,34 @@ Describe 'Get-RulebookPublishCheckWindow' {
     }
 }
 
+Describe 'Get-RulebookSourceTime' -Skip:($null -eq (Get-Command git -ErrorAction SilentlyContinue)) {
+    It 'gives the committer time of HEAD in UTC, also for a subfolder' {
+        $root = Get-TestFolder
+        [void](New-Item -ItemType Directory -Path (Join-Path $root 'sub') -Force)
+        $saved = $env:GIT_COMMITTER_DATE
+        $env:GIT_COMMITTER_DATE = '2026-10-17T10:30:05+02:00'
+        try { $null = New-FixtureGitRepo -Root $root } finally { $env:GIT_COMMITTER_DATE = $saved }
+        foreach ($folder in $root, (Join-Path $root 'sub')) {
+            $time = Get-RulebookSourceTime -RepositoryRoot $folder
+            $time.Kind | Should-Be ([System.DateTimeKind]::Utc)
+            $time.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) | Should-Be '2026-10-17T08:30:05'
+        }
+    }
+
+    It 'gives $null for a folder that is no git checkout and for a repository without a commit' {
+        $root = Get-TestFolder
+        [void](New-Item -ItemType Directory -Path $root -Force)
+        Get-RulebookSourceTime -RepositoryRoot $root | Should-BeNull
+        $null = Invoke-FixtureGit -Root $root -Arguments @('init', '-q')
+        Get-RulebookSourceTime -RepositoryRoot $root | Should-BeNull
+    }
+
+    It 'gives $null when git cannot be started' {
+        Mock -ModuleName Rulebook.Publish Invoke-Git { throw 'git is not installed' }
+        Get-RulebookSourceTime -RepositoryRoot $TestDrive | Should-BeNull
+    }
+}
+
 Describe 'Publish-RulebookDistRepository' -Skip:($null -eq (Get-Command git -ErrorAction SilentlyContinue)) {
     BeforeAll {
         function New-Staging {
