@@ -119,6 +119,8 @@ done | parked
 <title; what; why out of scope; acceptance; origin: trusted | untrusted> or none
 ## Cards for the maintainer
 <secrets, resources, human steps> or none
+## Scratch repositories
+<owner/name you created or found for a live run> or none
 ## Acceptance
 <each criterion: ticked (evidence) | not verified (why) | deferred (prefix and reason)>
 ## Not exercised
