@@ -2,7 +2,7 @@
 // (matrix.js), shows the before and after of every change from rulebook.json and opens the prefilled issue form. The
 // drawer is a modal dialog: it opens on an added change and on the Cart button, closes on its close button, Escape
 // and the overlay, holds the focus while open (Tab wraps inside) and gives it back to the Cart button. The cart is
-// cleared once the form has opened; the last submission stays in sessionStorage for one Restore.
+// cleared once the form was sent to a new tab; the last submission stays in sessionStorage for one Restore.
 // Every decision is in cart-core.mjs and drawer-core.mjs; this file only reads and writes the page.
 import * as core from './cart-core.mjs';
 import * as drawer from './drawer-core.mjs';
@@ -13,7 +13,8 @@ const panel = document.getElementById('cart');
 const toggle = document.querySelector('.cart-toggle');
 const overlay = document.querySelector('.cart-overlay');
 
-const RESTORE_HINT = 'If you did not create the issue, use Restore the last submission.';
+// window.open with noopener gives null whether or not a tab opened, so no text claims that one did.
+const RESTORE_HINT = 'If no tab opened (a popup blocker) or you did not create the issue, use Restore the last submission.';
 const CLEAR_PROMPT = 'Click Clear again to remove every change from the cart.';
 
 if (config && panel && toggle && overlay) {
@@ -275,8 +276,8 @@ if (config && panel && toggle && overlay) {
   const focusables = () => [...panel.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])')]
     .filter((node) => !node.disabled && node.getClientRects().length > 0);
 
-  // On a page without cells Clear hides the Cart button while the drawer is open; the focus then goes to the main
-  // content instead of a hidden button.
+  // On a page without cells an emptied cart with no submission to restore hides the Cart button while the drawer is
+  // open; the focus then goes to the main content instead of a hidden button.
   const focusBadge = () => {
     const main = document.getElementById('content');
     if (!toggle.hidden || !main) { toggle.focus(); return; }
@@ -297,15 +298,16 @@ if (config && panel && toggle && overlay) {
     else if (result.focus === drawer.FOCUS_BADGE) queueMicrotask(() => focusBadge());
   };
 
-  // The form of these changes (default: all) has opened. The site cannot see whether the issue was created, so the
-  // changes leave the cart now and Restore takes them back. The clicked button is disabled or hidden afterwards, so
-  // the focus goes to the close button, as after a Remove.
+  // The form of these changes (default: all) was sent to a new tab. The site cannot see whether the tab opened or the
+  // issue was created, so the changes leave the cart now and Restore takes them back. The clicked button can be
+  // disabled or hidden then, so the focus goes to the close button, as after a Remove; when nothing left the cart
+  // (every change too large for a link) it stays.
   const clearSubmitted = (text, indices) => {
     const result = core.takeSubmitted(cart, indices);
     if (result.submission) keepSubmission(result.submission);
     update(result.cart);
     status.textContent = text;
-    closeButton.focus();
+    if (result.submission) closeButton.focus();
   };
 
   document.addEventListener('rulebook:choose', (event) => {
@@ -366,7 +368,7 @@ if (config && panel && toggle && overlay) {
       fail(error);
       return;
     }
-    clearSubmitted(`Form opened in a new tab; the cart was cleared. ${RESTORE_HINT}`);
+    clearSubmitted(`The form was sent to a new tab; the cart was cleared. ${RESTORE_HINT}`);
   });
 
   // One click per part: a browser opens one new tab per click.
@@ -385,19 +387,19 @@ if (config && panel && toggle && overlay) {
       window.open(part.url, '_blank', 'noopener');
       pendingParts.opened = (pendingParts.opened || 0) + 1;
       pendingParts.sent = [...(pendingParts.sent || []), ...part.indices];
-      status.textContent = `Opened part ${pendingParts.next + 1} of ${pendingParts.list.length}.`;
+      status.textContent = `Part ${pendingParts.next + 1} of ${pendingParts.list.length} was sent to a new tab.`;
     }
     pendingParts.next++;
     if (pendingParts.next >= pendingParts.list.length) {
       const { opened = 0, skipped = 0, sent = [] } = pendingParts;
       pendingParts = null;
-      // Every part opened: the cart is cleared. Some too large: the opened changes leave the cart, the large ones stay
-      // for Copy change set, so a later Submit does not send the opened ones twice. One Restore covers every part.
+      // Every part sent: the cart is cleared. Some too large: the sent changes leave the cart, the large ones stay
+      // for Copy change set, so a later Submit does not send the others twice. One Restore covers every part.
       if (skipped > 0) {
-        const text = `${opened} part(s) opened and removed from the cart; ${skipped} change(s) too large for a link stay: use Copy change set.`;
+        const text = `${opened} part(s) sent to new tabs and removed from the cart; ${skipped} change(s) too large for a link stay: use Copy change set.`;
         clearSubmitted(opened > 0 ? `${text} ${RESTORE_HINT}` : text, sent);
       } else {
-        clearSubmitted(`All ${opened} parts opened in new tabs; the cart was cleared. ${RESTORE_HINT}`);
+        clearSubmitted(`All ${opened} parts were sent to new tabs; the cart was cleared. ${RESTORE_HINT}`);
       }
     } else {
       parts.textContent = `Submit part ${pendingParts.next + 1} of ${pendingParts.list.length}`;
@@ -410,14 +412,25 @@ if (config && panel && toggle && overlay) {
       () => { status.textContent = 'The clipboard is not available here.'; });
   });
 
-  // Once: the submission leaves the storage as it goes into the cart.
+  // Once: the submission leaves the session storage when the cart with it is saved. A cart that could not be saved
+  // ends with this page, so Restore then stays (a second one adds nothing twice).
   restoreButton.addEventListener('click', () => {
     const submission = lastSubmission();
     if (!submission) { measure(); return; }
-    keepSubmission(null);
     update(core.restoreSubmission(cart, submission));
-    status.textContent = 'The last submission is back in the cart.';
+    if (saved) {
+      keepSubmission(null);
+      measure();
+    }
+    status.textContent = saved ? 'The last submission is back in the cart.'
+      : 'The last submission is back in the cart, but the browser could not save the cart: it lasts until you leave this page.';
     closeButton.focus();
+  });
+
+  // A held Enter key clicks a button over and over: only the first click counts, so it cannot answer the question of
+  // Clear, nor press the close button that got the focus.
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat && event.target.closest('button')) event.preventDefault();
   });
 
   // Clear asks in the status line and a second click does it. Any edit, another status or closing the drawer takes
@@ -435,7 +448,12 @@ if (config && panel && toggle && overlay) {
 
   // Another tab of the same site changed the cart; this page then holds what is stored, also after a failed write.
   window.addEventListener('storage', (event) => {
-    if (event.key === key) { cart = load(); saved = true; pendingParts = null; render(); }
+    if (event.key !== key) return;
+    cart = load();
+    saved = true;
+    pendingParts = null;
+    if (status.textContent === CLEAR_PROMPT) status.textContent = '';
+    render();
   });
 
   // The Back button can bring a page back as it was left, without a load or a storage event for what changed since. An
