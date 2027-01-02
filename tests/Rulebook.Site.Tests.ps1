@@ -616,6 +616,10 @@ Describe 'Build-RulebookSite' {
             $text | Should-MatchString ([regex]::Escape('<script type="module" src="/rulebook/js/cart.mjs"></script>'))
             $text | Should-NotMatchString '<script[^>]*(cart|drawer)-core\.mjs'
         }
+        # The cart asks in its status line and offers Restore (#167): no modal dialog, which a browser test cannot answer.
+        $cartModule = Get-Content -LiteralPath (Join-Path $staging 'js' 'cart.mjs') -Raw
+        $cartModule | Should-NotMatchString '\b(confirm|alert|prompt)\('
+        $cartModule | Should-MatchString ([regex]::Escape("'Restore the last submission'"))
         $css = Get-Content -LiteralPath (Join-Path $staging 'css' 'site.css') -Raw
         $css | Should-MatchString '(?m)^\.cart \{[^\n}]*\bwidth: 24rem;'
         $css | Should-MatchString '(?m)^\.cart \{[^\n}]*\btop: var\(--header-h\);'

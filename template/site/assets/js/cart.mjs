@@ -1,7 +1,8 @@
 // The cart drawer: keeps the cart in localStorage under rulebook-cart:<repository>, listens for "rulebook:choose"
 // (matrix.js), shows the before and after of every change from rulebook.json and opens the prefilled issue form. The
 // drawer is a modal dialog: it opens on an added change and on the Cart button, closes on its close button, Escape
-// and the overlay, holds the focus while open (Tab wraps inside) and gives it back to the Cart button.
+// and the overlay, holds the focus while open (Tab wraps inside) and gives it back to the Cart button. The cart is
+// cleared once the form has opened; the last submission stays in sessionStorage for one Restore.
 // Every decision is in cart-core.mjs and drawer-core.mjs; this file only reads and writes the page.
 import * as core from './cart-core.mjs';
 import * as drawer from './drawer-core.mjs';
@@ -12,10 +13,14 @@ const panel = document.getElementById('cart');
 const toggle = document.querySelector('.cart-toggle');
 const overlay = document.querySelector('.cart-overlay');
 
+const RESTORE_HINT = 'If you did not create the issue, use Restore the last submission.';
+const CLEAR_PROMPT = 'Click Clear again to remove every change from the cart.';
+
 if (config && panel && toggle && overlay) {
   const repository = config.dataset.repository || '';
   const issueTemplate = config.dataset.issueTemplate || '';
   const key = core.storageKey(repository);
+  const submissionKey = core.submissionKey(repository);
   const list = panel.querySelector('.cart-list');
   const note = panel.querySelector('.cart-note textarea');
   const meter = panel.querySelector('meter');
@@ -63,6 +68,29 @@ if (config && panel && toggle && overlay) {
     }
   };
 
+  // The last submission, for Restore: in sessionStorage, so this tab keeps it over its pages and closing the tab ends
+  // it. Where the storage refuses it, this page keeps it in memory.
+  let unsavedSubmission = null;
+
+  const keepSubmission = (submission) => {
+    unsavedSubmission = submission;
+    try {
+      sessionStorage.removeItem(submissionKey); // first, so a failed write leaves no older submission behind
+      if (submission) sessionStorage.setItem(submissionKey, JSON.stringify(submission));
+      unsavedSubmission = null;
+    } catch (error) { /* private mode or a full storage */ }
+  };
+
+  const lastSubmission = () => {
+    if (unsavedSubmission) return unsavedSubmission;
+    try {
+      const stored = core.sanitize(JSON.parse(sessionStorage.getItem(submissionKey) || 'null'));
+      return stored.changes.length > 0 ? stored : null;
+    } catch (error) {
+      return null;
+    }
+  };
+
   // Fetched once; a failed fetch is not kept, so the next action tries again.
   const loadData = () => {
     if (!data) {
@@ -83,6 +111,14 @@ if (config && panel && toggle && overlay) {
     if (className) node.className = className;
     return node;
   };
+
+  // Made here and not in cart.html, so a repository with its own copy of that partial gets it too.
+  const restoreLine = element('p', undefined, 'cart-restore');
+  const restoreButton = element('button', 'Restore the last submission');
+  restoreButton.type = 'button';
+  restoreLine.hidden = true;
+  restoreLine.append(restoreButton);
+  status.after(restoreLine);
 
   const selector = (values) => (values.includes('*') ? 'every' : values.join(', '));
 
@@ -170,8 +206,10 @@ if (config && panel && toggle && overlay) {
   // The count of the Cart button, the size of the issue link and the Submit buttons; the list is not drawn again.
   const measure = () => {
     const count = cart.changes.length;
-    // On a page without cells (a level page) the toggle shows only when the cart holds something.
-    toggle.hidden = !hasCells && count === 0;
+    const restorable = lastSubmission() !== null;
+    restoreLine.hidden = !restorable;
+    // On a page without cells (a level page) the toggle shows only when the cart holds or can restore something.
+    toggle.hidden = !hasCells && count === 0 && !restorable;
     toggle.querySelector('.cart-count').textContent = String(count);
     panel.querySelector('.cart-empty').hidden = count > 0;
     // The link can fail (a data file without repository, a broken character): the list still renders, so every
@@ -251,6 +289,7 @@ if (config && panel && toggle && overlay) {
     drawerState = { open: result.open };
     panel.hidden = !result.open;
     overlay.hidden = !result.open;
+    if (!result.open && status.textContent === CLEAR_PROMPT) status.textContent = '';
     document.body.classList.toggle('is-open', result.open);
     toggle.setAttribute('aria-expanded', String(result.open));
     if (result.open) growAll();
@@ -258,8 +297,15 @@ if (config && panel && toggle && overlay) {
     else if (result.focus === drawer.FOCUS_BADGE) queueMicrotask(() => focusBadge());
   };
 
-  const confirmClear = () => {
-    if (window.confirm('Did GitHub open the filled form? Clear the cart?')) update(core.clearCart());
+  // The form of these changes (default: all) has opened. The site cannot see whether the issue was created, so the
+  // changes leave the cart now and Restore takes them back. The clicked button is disabled or hidden afterwards, so
+  // the focus goes to the close button, as after a Remove.
+  const clearSubmitted = (text, indices) => {
+    const result = core.takeSubmitted(cart, indices);
+    if (result.submission) keepSubmission(result.submission);
+    update(result.cart);
+    status.textContent = text;
+    closeButton.focus();
   };
 
   document.addEventListener('rulebook:choose', (event) => {
@@ -320,7 +366,7 @@ if (config && panel && toggle && overlay) {
       fail(error);
       return;
     }
-    confirmClear();
+    clearSubmitted(`Form opened in a new tab; the cart was cleared. ${RESTORE_HINT}`);
   });
 
   // One click per part: a browser opens one new tab per click.
@@ -345,13 +391,13 @@ if (config && panel && toggle && overlay) {
     if (pendingParts.next >= pendingParts.list.length) {
       const { opened = 0, skipped = 0, sent = [] } = pendingParts;
       pendingParts = null;
-      // Every part opened: ask to clear. Some too large: the opened changes leave the cart, the large ones stay for
-      // Copy change set, so a later Submit does not send the opened ones twice.
+      // Every part opened: the cart is cleared. Some too large: the opened changes leave the cart, the large ones stay
+      // for Copy change set, so a later Submit does not send the opened ones twice. One Restore covers every part.
       if (skipped > 0) {
-        update(core.withoutChanges(cart, sent));
-        status.textContent = `${opened} part(s) opened and removed from the cart; ${skipped} change(s) too large for a link stay: use Copy change set.`;
-      } else if (opened > 0) {
-        confirmClear();
+        const text = `${opened} part(s) opened and removed from the cart; ${skipped} change(s) too large for a link stay: use Copy change set.`;
+        clearSubmitted(opened > 0 ? `${text} ${RESTORE_HINT}` : text, sent);
+      } else {
+        clearSubmitted(`All ${opened} parts opened in new tabs; the cart was cleared. ${RESTORE_HINT}`);
       }
     } else {
       parts.textContent = `Submit part ${pendingParts.next + 1} of ${pendingParts.list.length}`;
@@ -364,8 +410,27 @@ if (config && panel && toggle && overlay) {
       () => { status.textContent = 'The clipboard is not available here.'; });
   });
 
-  panel.querySelector('[data-cart="clear"]').addEventListener('click', () => {
-    if (cart.changes.length === 0 || window.confirm('Remove every change from the cart?')) update(core.clearCart());
+  // Once: the submission leaves the storage as it goes into the cart.
+  restoreButton.addEventListener('click', () => {
+    const submission = lastSubmission();
+    if (!submission) { measure(); return; }
+    keepSubmission(null);
+    update(core.restoreSubmission(cart, submission));
+    status.textContent = 'The last submission is back in the cart.';
+    closeButton.focus();
+  });
+
+  // Clear asks in the status line and a second click does it. Any edit, another status or closing the drawer takes
+  // the question back; the second click of a double click is no answer.
+  let clearAsked = null;
+  panel.querySelector('[data-cart="clear"]').addEventListener('click', (event) => {
+    if (cart.changes.length === 0) { update(core.clearCart()); return; }
+    if (clearAsked !== cart || status.textContent !== CLEAR_PROMPT) {
+      clearAsked = cart;
+      status.textContent = CLEAR_PROMPT;
+    } else if (event.detail < 2) {
+      update(core.clearCart());
+    }
   });
 
   // Another tab of the same site changed the cart; this page then holds what is stored, also after a failed write.
@@ -379,7 +444,7 @@ if (config && panel && toggle && overlay) {
     if (!event.persisted) return;
     let next = cart;
     try { next = core.restoredCart(cart, localStorage.getItem(key), saved); } catch (error) { /* storage is blocked: keep the cart */ }
-    if (next === cart) return;
+    if (next === cart) { measure(); return; } // another page of this tab may have submitted or restored
     cart = next;
     pendingParts = null;
     status.textContent = '';
