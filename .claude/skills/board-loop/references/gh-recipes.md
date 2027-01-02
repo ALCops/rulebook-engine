@@ -87,7 +87,7 @@ The gate reads the body as GitHub has it (after every PATCH and any tick the mai
 ```sh
 gh api repos/<owner/repo>/pulls/<n> --jq .body | tr -d '\r' | awk '
   /^## / { acc = ($0 == "## Acceptance"); if (acc) seen = 1; next }
-  acc && (/^[[:space:]]*[-*] \[[ xX]\]/ || /none in the issue/) { items = 1 }
+  acc && (/^[[:space:]]*[-*] \[[ xX]\]/ || /^[[:space:]]*[-*] none in the issue/) { items = 1 }
   acc && /^[[:space:]]*[-*] \[ \]/ && !/^[[:space:]]*[-*] \[ \] (After release|In [^ :]+\/[^ :]+):/ { print "unticked: " $0; bad = 1 }
   END { if (!seen) { print "refused: no ## Acceptance section"; bad = 1 } else if (!items) { print "refused: empty ## Acceptance section"; bad = 1 } else if (!bad) print "gate: pass"; exit bad }'
 ```
