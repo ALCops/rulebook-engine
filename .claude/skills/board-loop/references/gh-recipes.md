@@ -48,6 +48,15 @@ gh api repos/$R/issues/<run> --jq .body > <file>     # PowerShell: join the line
 gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
 ```
 
+At the end of the run (SKILL.md step 8), after the body: the title, the *Run ended* comment, and the close only when *For the maintainer* holds no task line:
+
+```sh
+gh api -X PATCH repos/$R/issues/<run> -f title="<title>: <a> merged, <b> parked, <c> filed"
+gh issue comment <run> -R $R --body-file <file>
+gh api repos/$R/issues/<run> --jq .body | grep -c '^- \[ \]'   # 0: close it
+gh issue close <run> -R $R --reason completed
+```
+
 ## R5. File an issue (spin-off or question) and place it
 
 `gh issue create` cannot set the issue type; use the REST call:
@@ -101,7 +110,7 @@ gh pr merge <n> -R <owner/repo> --squash --subject '<title> (#<n>)' --body $body
 ```sh
 gh issue comment <n> -R $R --body-file <file>
 gh issue edit <n> -R $R --add-label <label>      # --remove-label
-gh issue close <n> -R $R --reason "not planned"   # only when a trusted Clarifications comment says so
+gh issue close <n> -R $R --reason "not planned"   # only when a trusted Clarifications comment says so; the run issue closes with --reason completed (R4)
 gh api repos/$R/issues/<n> --jq .author_association   # OWNER, MEMBER, CONTRIBUTOR, NONE: trust per config.trustedAuthors
 ```
 
