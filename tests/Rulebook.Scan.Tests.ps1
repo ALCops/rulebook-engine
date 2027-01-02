@@ -32,6 +32,11 @@ BeforeAll {
         return Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
     }
 
+    # A feed without a package: the plan stops at the NuGet stage at once. A path that does not exist would go to the web
+    # request and wait 17 s for its retries (#234); Rulebook.NuGet.Tests.ps1 covers those.
+    $script:emptyFeed = Join-Path $TestDrive 'empty-feed'
+    [void](New-Item -ItemType Directory -Path $script:emptyFeed -Force)
+
     function New-Org {
         # valid-minimal with the policy default and ci for stable, ci for prerelease.
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; builds an object or writes only to TestDrive')]
@@ -133,16 +138,16 @@ Describe 'Get-RulebookScanPlan, first run' {
         $repository = New-Org
         $sha = New-FixtureGitRepo -Root $repository
         # No feed: the plan stops at the NuGet stage, after the commit is read.
-        (Get-Plan -Root $repository -Source (Join-Path $TestDrive 'no-feed')).HeadSha | Should-Be $sha
+        (Get-Plan -Root $repository -Source $emptyFeed).HeadSha | Should-Be $sha
         Should-Invoke Invoke-Git -ModuleName Rulebook.Scan -Times 1 -Exactly -ParameterFilter { $Root -eq $repository -and ($Arguments -join ' ') -ceq 'rev-parse HEAD' }
     }
 
     It 'records no commit without git, and none for a folder that is not a repository' {
         $repository = New-Org
-        (Get-Plan -Root $repository -Source (Join-Path $TestDrive 'no-feed')).HeadSha | Should-BeNull
+        (Get-Plan -Root $repository -Source $emptyFeed).HeadSha | Should-BeNull
         Mock Get-Command -ModuleName Rulebook.Scan -ParameterFilter { $Name -eq 'git' } { }
         Mock Invoke-Git -ModuleName Rulebook.Scan { throw 'must not run git' }
-        $plan = Get-Plan -Root $repository -Source (Join-Path $TestDrive 'no-feed')
+        $plan = Get-Plan -Root $repository -Source $emptyFeed
         $plan.HeadSha | Should-BeNull
         $plan.Failure | Should-Be 'nuget'
         Should-Invoke Invoke-Git -ModuleName Rulebook.Scan -Times 0 -Exactly

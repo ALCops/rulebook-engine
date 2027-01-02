@@ -2,7 +2,7 @@
 # Dot-source in BeforeAll. Complete fixtures (valid-minimal, stale-endpoints, update-org) are full repositories on disk; every
 # other folder is an overlay that New-FixtureRepo copies over valid-minimal. Variants that need no folder are
 # mutations in TestDrive with Edit-FixtureJson. The template fixtures (tests/fixtures/templates/v1, v2) are copied with
-# Copy-FixtureTemplate; New-BareFixtureRepo and Add-RejectPushHook stand in for the GitHub side of the update.
+# Copy-FixtureTemplate, a cut-down copy of the engine's template/ is made with New-SmallTemplate; New-BareFixtureRepo and Add-RejectPushHook stand in for the GitHub side of the update.
 
 $script:FixtureReposRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'fixtures' 'repos'
 # The complete fixtures; every other folder under repos/ is an overlay (tests/Fixtures.Tests.ps1 checks both kinds).
@@ -162,6 +162,49 @@ function New-TinyFixtureRepo {
 }
 
 $script:FixtureTemplatesRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'fixtures' 'templates'
+
+function New-SmallTemplate {
+    # A copy of the engine's template/ with about 50 of its 634 ids, for the tests that prove a mechanism and not the
+    # shipped content: what the engine writes per cell costs seconds on the full catalog and a fraction on this one
+    # (#234). Same settings, levels, stages, skeletons and site; docs/ is left out. Keeps every 20th catalog id, the
+    # first three ids of every level and stage file and the ids of -Id, then regenerates rulesets/. Needs
+    # Rulebook.Generate imported by the suite (Update-RulebookEndpoints). Returns the destination path.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
+    param([Parameter(Mandatory)][string]$Destination, [string[]]$Id = @())
+    $template = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'template'
+    foreach ($entry in Get-ChildItem -LiteralPath $template -Force | Where-Object Name -CNE 'docs') {
+        if ($entry.PSIsContainer) {
+            Copy-FixtureTree -Source $entry.FullName -Destination (Join-Path $Destination $entry.Name)
+        } else {
+            [void](New-Item -ItemType Directory -Path $Destination -Force)
+            Copy-Item -LiteralPath $entry.FullName -Destination $Destination
+        }
+    }
+    # Gitignored; a developer's own site build leaves it in template/.
+    $data = Join-Path $Destination 'site' 'data'
+    if (Test-Path -LiteralPath $data) { Remove-Item -LiteralPath $data -Recurse -Force }
+
+    $catalogPath = Join-Path $Destination 'catalog' 'diagnostics.json'
+    $rulesets = @(Get-ChildItem -LiteralPath (Join-Path $Destination 'base') -Filter '*.ruleset.json') + @(Get-ChildItem -LiteralPath (Join-Path $Destination 'stages') -Filter '*.json')
+    $keep = [System.Collections.Generic.HashSet[string]]::new([string[]]$Id, [System.StringComparer]::Ordinal)
+    $index = 0
+    foreach ($diagnostic in (Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json).diagnostics) {
+        if ($index++ % 20 -eq 0) { [void]$keep.Add($diagnostic.id) }
+    }
+    foreach ($file in $rulesets) {
+        foreach ($rule in (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).rules | Select-Object -First 3) { [void]$keep.Add($rule.id) }
+    }
+    Edit-FixtureJson -Path $catalogPath -Script { $_['diagnostics'] = @($_['diagnostics'] | Where-Object { $keep.Contains($_['id']) }) }
+    foreach ($file in $rulesets) {
+        Edit-FixtureJson -Path $file.FullName -Script { $_['rules'] = @($_['rules'] | Where-Object { $keep.Contains($_['id']) }) }
+    }
+    Edit-FixtureJson -Path (Join-Path $Destination 'base' 'twins.json') -Script {
+        $_['pairs'] = @($_['pairs'] | Where-Object { $keep.Contains($_['pte']) -and $keep.Contains($_['appsource']) })
+        $_['count'] = $_['pairs'].Count
+    }
+    $null = Update-RulebookEndpoints -RepositoryRoot $Destination
+    return (Resolve-Path -LiteralPath $Destination).ProviderPath
+}
 
 function Copy-FixtureTemplate {
     # Copies the template fixture Name (v1, v2) to Destination. Returns the destination path.
