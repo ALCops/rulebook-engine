@@ -75,6 +75,15 @@ Ended <yyyy-mm-ddThh:mm:ssZ>: <reason>; merged <a>, parked <b>, filed <c>. <Noth
 
 - <tier-1 choices, or "none">
 
+## Acceptance
+
+- [x] <criterion, copied from the issue word for word> - evidence: <test name | CI job | log excerpt | screenshot | live-run link>
+- [ ] <criterion> - not verified: <why, and what the maintainer checks>
+- [ ] After release: <criterion> - reason: <why only a deploy shows it, and what to look at then>
+- [ ] In <owner/repo>: <criterion> - reason: <the pull request there carries it>
+
+[Every criterion of the issue, in its order; `- none in the issue` when it has none. The executor ticks, the reviewer audits, the gate (recipe R8) refuses the merge while a box without one of the two prefixes is unticked.]
+
 ## Review
 
 Automated code review (<reviewer model>, `code-review` at effort <effort>).
@@ -93,13 +102,13 @@ Open: none | <finding and the evidence it is not a defect>
 
 ## Not exercised
 
-- <criteria not run and why, or "none">
+- <what was not run and why, or "none"; an item a criterion depends on leaves that box unticked above>
 
 ## Filed on the way
 
 - #<n> <title>
 
-Closes #<issue> | Part of #<issue>
+Closes #<issue> | Part of #<issue> (<repo> follows | after release | <repo> follows; after release | held on acceptance)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
@@ -135,10 +144,42 @@ Recommendation: <number> because <reason>.
 <signature>
 ```
 
+### Held on acceptance (the same issue, title `Verify by hand: <origin title>`)
+
+```markdown
+### Found while working on
+
+#<origin> (<title>), board loop run of <yyyy-mm-dd>.
+
+### Question
+
+Pull request <url> is built, reviewed and green, but the loop could not verify the criteria below, so it is not merged.
+
+- [ ] <criterion> - check: <what to do and where: the pull request, the scratch repository, the screenshot, the branch's local build>
+
+### State
+
+- Branch `<branch>`, pull request <url> (ready), checks green, review <rounds, open findings>
+
+### Acceptance
+
+- [ ] The maintainer checks each criterion and ticks it in the *Acceptance* section of the pull request body (or answers here why a criterion is changed or dropped), removes `needs-input` from #<origin> and closes this issue; the next tick that picks #<origin> runs the gate again and merges.
+
+<signature>
+```
+
 ## Parked (comment on the originating issue)
 
 ```markdown
 Parked by the board loop on <yyyy-mm-dd>: <one line, the question or the cap>. Details and options in #<q>. Branch `<branch>`<, pull request <url> as a draft>. Remove the `needs-input` label once #<q> is answered; the loop then reads the answer on #<q> and resumes from the branch.
+
+<signature>
+```
+
+Held on acceptance (the words `held on acceptance` are what step 2 looks for):
+
+```markdown
+Parked by the board loop on <yyyy-mm-dd>, held on acceptance: pull request <url> is ready and green, and <k> criteria need the maintainer's check, listed in #<q>. Tick them in the pull request body and remove the `needs-input` label; the next tick merges.
 
 <signature>
 ```
@@ -172,7 +213,7 @@ Filed on the way: #<n> <title>.
 ## Close-out (comment on the issue after the merge)
 
 ```markdown
-Done by the board loop in <pull request url> (merged as <sha>). <One line per deviation from the issue text and its reason, or "No deviation from the issue text."> Not exercised: <criteria or none>. Filed on the way: <#n, ... or none>.
+Done by the board loop in <pull request url> (merged as <sha>). <One line per deviation from the issue text and its reason, or "No deviation from the issue text."> Acceptance: <k> of <m> criteria ticked with evidence in the pull request<; the boxes above are ticked to match>. <After release, for the maintainer to tick after the deploy: <criteria>; the issue stays open until then. | nothing>. Not exercised: <items or none>. Filed on the way: <#n, ... or none>.
 
 <signature>
 ```

@@ -64,14 +64,14 @@ Work found while doing an issue becomes its own issue (issue form *Task or spin-
 A work package issue is done when all of the following hold:
 
 1. Every deliverable in its section 5 exists in the named repository.
-2. Every acceptance criterion in its section 6 is ticked, with evidence in the pull request (log excerpt, screenshot or test name).
+2. Every acceptance criterion in its section 6 is ticked in the `## Acceptance` section of the pull request, with its evidence on the line (log excerpt, screenshot or test name); only a box deferred with `After release:` or `In <owner/repo>:` may stay open, and the pull request does not merge and does not say `Closes` while any other box is unticked ([CONTRIBUTING.md](CONTRIBUTING.md) section 7).
 3. The Pester tests listed in its section 7 exist and are green on `ubuntu-latest` in the engine CI.
 4. `Invoke-ScriptAnalyzer` reports no error or warning on the touched `.ps1` and `.psm1` files.
 5. Docs touched by the issue are updated: `docs/ARCHITECTURE.md` when the design changed, a new record under `docs/adr/` when a decision was taken, the user docs in `template/docs/` when behaviour visible to an organization changed. Design notes in the issue that describe the target design are lifted into `docs/`.
-6. The pull request was reviewed before merge (another maintainer, or an automated code review whose outcome is recorded in the PR body), merged, and closes the issue (`Closes #n`).
+6. The pull request was reviewed before merge (another maintainer, or an automated code review whose outcome is recorded in the PR body), merged, and closes the issue (`Closes #n`; `Part of #n (after release)` while an `After release:` box waits, and the issue closes when the maintainer has ticked it after the deploy).
 7. The pull request adds its line under the top heading of [RELEASENOTES.md](RELEASENOTES.md) and its title reads as a release line ([D52](docs/adr/0052-releases-are-a-floating-major-branch-cut-from-hand-written-release-notes.md)).
 
-For any other change: documentation updated, Pester green on `ubuntu-latest`, PSScriptAnalyzer clean, reviewed pull request, a line in `RELEASENOTES.md` and a title that reads as a release line.
+For any other change: documentation updated, Pester green on `ubuntu-latest`, PSScriptAnalyzer clean, reviewed pull request, a line in `RELEASENOTES.md` and a title that reads as a release line; when it closes an issue, the issue's acceptance criteria ticked in the pull request the same way as point 2.
 
 ## 4. Documentation
 

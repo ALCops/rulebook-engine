@@ -19,6 +19,8 @@ Work is GitHub issues on the [Rulebook v1 board](https://github.com/orgs/ALCops/
 
 Every pull request: a branch from `main`, a title that reads as a release line, one line under the top heading of `RELEASENOTES.md`, `Closes #n`, an automated code review recorded in the body, a squash merge.
 
+Acceptance: the body of a pull request that closes an issue has an `## Acceptance` section with every criterion of the issue as a checkbox, ticked only with its evidence on the line (test name, CI job, screenshot, live-run link). A criterion that can only hold later is deferred with `After release:` or `In <owner/repo>:` and a reason. No merge and no `Closes` while a box that is not deferred is unticked: a criterion nobody can verify here waits for the maintainer, who checks it by hand. With `After release:` boxes the pull request says `Part of #n (after release)` and the issue stays open until they are ticked. CONTRIBUTING section 7 has the details.
+
 ## Gotchas
 
 - `gh pr edit` fails on this repository; PATCH the body with `gh api -X PATCH repos/ALCops/rulebook-engine/pulls/<n> -F body=@file`.
