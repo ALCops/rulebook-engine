@@ -52,8 +52,15 @@ if (config && panel && toggle && overlay) {
   };
   let cart = load();
 
+  let saved = true;
+
   const save = () => {
-    try { localStorage.setItem(key, JSON.stringify(cart)); } catch (error) { /* private mode: the cart lives until the page closes */ }
+    try {
+      localStorage.setItem(key, JSON.stringify(cart));
+      saved = true;
+    } catch (error) {
+      saved = false; // private mode or a full storage: the cart lives until the page closes
+    }
   };
 
   // Fetched once; a failed fetch is not kept, so the next action tries again.
@@ -366,9 +373,17 @@ if (config && panel && toggle && overlay) {
     if (event.key === key) { cart = load(); pendingParts = null; render(); }
   });
 
-  // The Back button can bring a page back as it was left, without a load or a storage event for what changed since.
+  // The Back button can bring a page back as it was left, without a load or a storage event for what changed since. An
+  // unchanged cart keeps the page as it is, a Submit in parts halfway included.
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) { cart = load(); pendingParts = null; render(); }
+    if (!event.persisted) return;
+    let next = cart;
+    try { next = core.restoredCart(cart, localStorage.getItem(key), saved); } catch (error) { /* storage is blocked: keep the cart */ }
+    if (next === cart) return;
+    cart = next;
+    pendingParts = null;
+    status.textContent = '';
+    render();
   });
 
   render();

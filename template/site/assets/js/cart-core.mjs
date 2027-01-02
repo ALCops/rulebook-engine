@@ -74,6 +74,20 @@ export function sanitize(value) {
   return { version: 1, note: typeof value.note === 'string' ? value.note : '', changes };
 }
 
+// The cart of a page the browser restores as it was left (Back, #166): the one in storage when another page changed it,
+// else the very cart given, so the caller can tell that nothing changed. saved says whether the last write of this
+// page reached the storage; when it did not, or when the stored text is no JSON, memory is the better copy.
+export function restoredCart(cart, text, saved) {
+  if (!saved) return cart;
+  let stored;
+  try {
+    stored = sanitize(JSON.parse(text || 'null'));
+  } catch (error) {
+    return cart;
+  }
+  return JSON.stringify(stored) === JSON.stringify(sanitize(cart)) ? cart : stored;
+}
+
 function sameList(a, b) {
   const left = [...(a || [])].sort();
   const right = [...(b || [])].sort();

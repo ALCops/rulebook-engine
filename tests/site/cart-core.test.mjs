@@ -47,6 +47,22 @@ test('cartRuleIds names every rule with a change once, whatever the op, level or
   assert.deepEqual(core.cartRuleIds(core.clearCart()), []);
 });
 
+test('restoredCart takes a cart another page changed and else returns the very cart of the page', () => {
+  const cart = core.setNote(core.addChange(core.emptyCart(), set('LC0015', 'None', ['strict'], ['ci'], 'why')), 'note');
+  const other = core.addChange(cart, { op: 'release', id: 'LC0099', stages: ['ci'] });
+  assert.deepEqual(core.restoredCart(cart, JSON.stringify(other), true), other);
+  assert.deepEqual(core.restoredCart(cart, JSON.stringify(core.clearCart()), true), core.emptyCart());
+  assert.deepEqual(core.restoredCart(cart, null, true), core.emptyCart());
+  // Unchanged, also after a widen and a typed justification: the same object, so Submit in parts goes on.
+  assert.equal(core.restoredCart(cart, JSON.stringify(cart), true), cart);
+  const edited = core.setJustification(core.widen(cart, 0, 'stages'), 0, '');
+  assert.equal(core.restoredCart(edited, JSON.stringify(edited), true), edited);
+  // The last write failed, or the text is no JSON: the cart in memory stays.
+  assert.equal(core.restoredCart(cart, null, false), cart);
+  assert.equal(core.restoredCart(cart, JSON.stringify(other), false), cart);
+  assert.equal(core.restoredCart(cart, '{broken', true), cart);
+});
+
 test('addChange appends, replaces an equal selection in place and never changes its input', () => {
   const empty = core.emptyCart();
   let cart = core.addChange(empty, set('LC0015', 'None', ['strict'], ['ci']));
