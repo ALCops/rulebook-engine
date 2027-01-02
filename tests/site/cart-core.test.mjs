@@ -46,6 +46,30 @@ test('addChange appends, replaces an equal selection in place and never changes 
   assert.equal(cart.changes.length, 4);
 });
 
+test('addReleases adds one release per id in order, keeps one change per id and stage, and never changes its input (#165)', () => {
+  const before = core.addChange(core.emptyCart(), { op: 'release', id: 'LC0099', stages: ['ci'] });
+  const cart = core.addReleases(before, ['AL0432', 'LC0099', 'AS0084', 'AL0432'], 'ci');
+  assert.equal(before.changes.length, 1);
+  assert.equal(core.serialize(cart), '{"version":1,"changes":[{"op":"release","id":"LC0099","stages":["ci"]},' +
+    '{"op":"release","id":"AL0432","stages":["ci"]},{"op":"release","id":"AS0084","stages":["ci"]}]}');
+  // The same id in another stage is another change, and no id at all leaves the cart as it was.
+  assert.equal(core.addReleases(cart, ['LC0099'], 'default').changes.length, 4);
+  assert.deepEqual(core.addReleases(cart, [], 'ci'), cart);
+  // Each one is an ordinary change: widened, narrowed and removed on its own.
+  const edited = core.removeChange(core.widen(cart, 1, 'stages'), 0);
+  assert.deepEqual(edited.changes.map((change) => [change.id, change.stages]), [['AL0432', ['*']], ['AS0084', ['ci']]]);
+  assert.deepEqual(core.narrow(edited, 0, 'stages').changes[0].stages, ['ci']);
+});
+
+test('a bulk release over the limit splits into parts that fit, with every release in one part (#165)', () => {
+  const ids = Array.from({ length: 120 }, (unused, i) => 'LC' + String(1000 + i));
+  const cart = core.addReleases(core.emptyCart(), ids, 'ci');
+  assert.equal(core.fits(core.issueUrl(repository, template, cart)).ok, false);
+  const parts = core.splitParts(repository, template, cart);
+  assert.ok(parts.length > 1 && parts.every((part) => !part.oversize));
+  assert.deepEqual(parts.flatMap((part) => part.cart.changes.map((change) => change.id)), ids);
+});
+
 test('widen keeps the widened change and drops its twin, narrow restores the selection it was added with', () => {
   let cart = core.addChange(core.emptyCart(), set('AA0001', 'Error', ['strict'], ['ci']));
   cart = core.addChange(cart, set('AA0001', 'Error', ['strict'], ['vnext'], 'the clicked one'));

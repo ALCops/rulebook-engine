@@ -251,7 +251,7 @@ if (config && panel && toggle && overlay) {
   };
 
   document.addEventListener('rulebook:choose', (event) => {
-    const { id, level, stage, action } = event.detail;
+    const { id, ids, level, stage, action } = event.detail;
     if (action === 'reset') {
       loadData().then((loaded) => {
         const rule = loaded.rules.find((candidate) => candidate.id === id);
@@ -261,7 +261,7 @@ if (config && panel && toggle && overlay) {
         update(core.addChange(cart, { op: 'remove', id, levels: entry.levels, stages: entry.stages }));
       }).catch(fail);
     } else if (action === 'release') {
-      update(core.addChange(cart, { op: 'release', id, stages: [stage] }));
+      update(core.addReleases(cart, ids || [id], stage));
     } else {
       update(core.addChange(cart, { op: 'set', id, action, levels: [level], stages: [stage] }));
     }

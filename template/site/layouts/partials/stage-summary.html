@@ -47,9 +47,10 @@
 <p>Ids the daily scan found before the catalog knew them; they stay at None in this stage until released.</p>
 <ul class="quarantine">
   {{- range $quarantine }}
-  <li><a href="{{ printf "rules/%s/" (lower .id) | relURL }}">{{ .id }}</a>{{ with .justification }} {{ . }}{{ end }} <button type="button" data-release data-id="{{ .id }}" data-stage="{{ $stage.slug }}" hidden>Release</button></li>
+  <li><input type="checkbox" data-release-select data-id="{{ .id }}" aria-label="Select {{ .id }}" autocomplete="off" hidden> <a href="{{ printf "rules/%s/" (lower .id) | relURL }}">{{ .id }}</a>{{ with .justification }} {{ . }}{{ end }} <button type="button" data-release data-id="{{ .id }}" data-stage="{{ $stage.slug }}" hidden>Release</button></li>
   {{- end }}
 </ul>
+<button type="button" data-release-selected data-stage="{{ $stage.slug }}" disabled hidden>Release selected</button>
 {{- else }}
 <p>No id is quarantined in this stage.</p>
 {{- end }}

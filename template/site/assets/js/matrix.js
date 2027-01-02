@@ -3,7 +3,7 @@
 // keyboard route through a grid (one Tab stop, the arrow keys move between the cells, #113) and the popover of a
 // cell. A choice in the popover (or a Release button of the stage page) is sent as the event
 // "rulebook:choose" with { id, level, stage, action }, action being one of the five actions, 'reset' or 'release';
-// cart.mjs listens for it. Without JavaScript the pages show the full grid and nothing here is needed.
+// Release selected (#165) sends one 'release' with the array ids instead of id. cart.mjs listens for it. Without JavaScript the pages show the full grid and nothing here is needed.
 (function () {
   'use strict';
 
@@ -279,5 +279,30 @@
       var data = event.currentTarget.dataset;
       choose({ id: data.id, level: null, stage: data.stage, action: 'release' });
     });
+  }
+
+  // Release selected (#165): the checkboxes of the quarantine list and one button that sends every ticked id in one
+  // event, then unticks them.
+  var bulk = document.querySelector('button[data-release-selected]');
+  if (bulk) {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('input[data-release-select]'));
+    var ticked = function () { return boxes.filter(function (box) { return box.checked; }); };
+    var count = function () {
+      var selected = ticked().length;
+      bulk.disabled = selected === 0;
+      bulk.textContent = selected ? 'Release selected (' + selected + ')' : 'Release selected';
+    };
+    boxes.forEach(function (box) {
+      box.hidden = false;
+      box.addEventListener('change', count);
+    });
+    bulk.hidden = false;
+    bulk.addEventListener('click', function () {
+      var selected = ticked();
+      choose({ ids: selected.map(function (box) { return box.dataset.id; }), level: null, stage: bulk.dataset.stage, action: 'release' });
+      selected.forEach(function (box) { box.checked = false; });
+      count();
+    });
+    count();
   }
 })();

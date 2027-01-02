@@ -635,6 +635,11 @@ Describe 'Build-RulebookSite' {
         # A quarantine cell has its fallback and no override index; the stage page lists it with a Release button.
         $ci | Should-MatchString ([regex]::Escape('data-id="LC0099" data-level="strict" data-stage="ci" data-action="None" data-source="quarantine" data-fallback="Warning" data-fallback-source="default" tabindex="-1"><span class="chip">None</span><span class="mark mark-quarantine"'))
         $ci | Should-MatchString ([regex]::Escape('<button type="button" data-release data-id="LC0099" data-stage="ci" hidden>Release</button>'))
+        # Release selected (#165): a labelled checkbox per quarantined id and one button, hidden without JavaScript; a
+        # stage without quarantined ids has neither.
+        $ci | Should-MatchString ([regex]::Escape('<li><input type="checkbox" data-release-select data-id="LC0099" aria-label="Select LC0099" autocomplete="off" hidden> <a href="/rulebook/rules/lc0099/">LC0099</a>'))
+        $ci | Should-MatchString ([regex]::Escape('<button type="button" data-release-selected data-stage="ci" disabled hidden>Release selected</button>'))
+        Get-Content -LiteralPath (Join-Path $staging 'stages' 'vnext' 'index.html') -Raw | Should-NotMatchString 'data-release'
         # The section is labelled by the heading text only, not by the help link beside it.
         $ci | Should-MatchString '<section class="stage-summary" aria-labelledby="stage-summary">\n<h2><span id="stage-summary">What the stage CI changes</span> <a class="help-link" '
         # Every stage link points at stages/<slug>/, the first one too; a stage page marks its own link, the landing

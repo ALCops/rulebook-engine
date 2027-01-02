@@ -104,6 +104,12 @@ export function addChange(cart, change) {
   return next;
 }
 
+// Adds one release of the stage per id, in the order given (Release selected on a stage page), each with the rules of
+// addChange: an id whose release for exactly this stage is in the cart keeps its one change, in its place.
+export function addReleases(cart, ids, stage) {
+  return ids.reduce((next, id) => addChange(next, { op: 'release', id, stages: [stage] }), copyCart(cart));
+}
+
 // Drops every other change with the same selection as change i: the change the user just touched wins, so no two
 // changes with the same op, id, levels and stages survive.
 function dropTwins(cart, i) {

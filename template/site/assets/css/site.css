@@ -285,6 +285,7 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 .popover-actions { display: flex; gap: 0.25rem; margin-top: 0.25rem; }
 .popover button, .cart button, .stage-summary button { padding: 0.15rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); cursor: pointer; font-size: 0.8rem; }
 .popover button:hover, .cart button:hover { border-color: var(--accent); }
+.stage-summary button:disabled { cursor: default; opacity: 0.6; }
 
 /* Cart: an off-canvas drawer below the sticky header, over the page, with the overlay behind it (cart.mjs opens and
    closes both, drawer-core.mjs). Closed it takes no room, so the matrix keeps the full page width. 24rem wide, the
