@@ -61,11 +61,11 @@ D1 to D14 were taken in the requirements interview of 2026-09-29, D15 to D20 in 
 | [D33](0033-one-submission-is-a-change-set-many-changes-one-issue-one.md) | One submission is a change set: many changes, one issue, one pull request or commit | Accepted | 2026-10-03 |
 | [D34](0034-the-apply-workflow-trusts-collaborator-association-and.md) | The apply workflow trusts collaborator association and nothing else | Mechanism amended by D55 (2026-10-18) | 2026-10-03 |
 | [D35](0035-site-is-a-customizable-file-class-overwritten-only-when.md) | `site/**` is a customizable file class: overwritten only when unchanged locally | Partly superseded by D50 (2026-10-09) | 2026-10-03 |
-| [D36](0036-the-public-site-omits-the-organization-s-free-text.md) | The public site omits the organization's free-text justifications by default | Accepted | 2026-10-03 |
+| [D36](0036-the-public-site-omits-the-organization-s-free-text.md) | The public site omits the organization's free-text justifications by default | Partly superseded by the setting `endpoints.includeJustifications` ([#223](https://github.com/ALCops/rulebook-engine/pull/223)) | 2026-10-03 |
 | [D37](0037-justification-is-optional-in-every-change-path.md) | Justification is optional in every change path | Accepted | 2026-10-03 |
 | [D38](0038-release-notes-are-generated-from-pull-request-labels.md) | Release notes are generated from pull request labels | Superseded by D52 (2026-10-10) | 2026-10-03 |
 | [D39](0039-test-framework-is-pester-6.md) | Test framework is Pester 6 | Accepted | 2026-10-03 |
-| [D40](0040-justification-is-optional-in-level-and-stage-files-too.md) | Justification is optional in level and stage files too | Accepted | 2026-10-04 |
+| [D40](0040-justification-is-optional-in-level-and-stage-files-too.md) | Justification is optional in level and stage files too | Partly superseded by the setting `endpoints.includeJustifications` ([#223](https://github.com/ALCops/rulebook-engine/pull/223)) | 2026-10-04 |
 | [D41](0041-quarantine-wins-over-a-stage-entry-for-an-unmentioned-id.md) | Quarantine wins over a stage entry for an id no level file mentions | Accepted | 2026-10-05 |
 | [D42](0042-publish-is-a-gate-and-never-commits.md) | Publish is a gate and never commits | Accepted | 2026-10-06 |
 | [D43](0043-rulebook-json-is-published-from-wp06-with-levels-and-stages.md) | `rulebook.json` is published from WP06 with the levels and stages | Accepted | 2026-10-06 |

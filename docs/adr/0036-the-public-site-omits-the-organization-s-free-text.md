@@ -1,6 +1,6 @@
 # D36. The public site omits the organization's free-text justifications by default
 
-- **Status:** Accepted
+- **Status:** Partly superseded by the setting `endpoints.includeJustifications` ([#223](https://github.com/ALCops/rulebook-engine/pull/223))
 - **Date:** 2026-10-03
 
 - **Decision:** `site/data/rulebook.json` carries the effective action and provenance for every id and endpoint, the override entries and the quarantine ids, and the level and stage justifications from the engine. The justification text of override and quarantine entries is written only when `site.includeJustifications` is true.

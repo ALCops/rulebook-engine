@@ -1,6 +1,6 @@
 # D40. Justification is optional in level and stage files too
 
-- **Status:** Accepted
+- **Status:** Partly superseded by the setting `endpoints.includeJustifications` ([#223](https://github.com/ALCops/rulebook-engine/pull/223))
 - **Date:** 2026-10-04
 
 - **Decision:** a `justification` on a rule in a level file (`base/`) or a stage file (`stages/`) is optional, as it already is in overrides and change sets (D37); a generated endpoint carries only `id` and `action`, and its schema forbids `justification`.
