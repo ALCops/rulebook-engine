@@ -9,11 +9,11 @@ gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,
   --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t), hours: (.body | (capture("(^|\n)Cap: *(?<h>[0-9]+([.][0-9]+)?) *h") | .h | tonumber) // null)}'
 ```
 
-No output means no current run. An open run issue that does have an `Ended:` line and no *Run ended* comment was interrupted in its end step (SKILL.md step 1 completes its tail with R4); one with the comment waits for the maintainer and is left alone:
+No output means no current run. An open run issue that does have an `Ended:` line and no *Run ended* comment was interrupted in its end step (SKILL.md step 1 completes its tail with R4); one whose comment says "Nothing waits for the maintainer" had its close fail (close it, nothing else); one whose comment says lines wait is the maintainer's and is left alone:
 
 ```sh
 gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body --jq '.[] | select(.body | test("(^|\n)Ended:")) | {number, title}'
-gh api repos/$R/issues/<n>/comments --jq '[.[] | select(.body | startswith("Ended "))] | length'   # 0: the tail is missing
+gh api repos/$R/issues/<n>/comments --jq '[.[] | select(.body | startswith("Ended ")) | .body | split("\n")[0]]'   # []: the tail is missing; else the comment's first line
 ```
 
 `hours` is the time window of the run (null: no hours in the `Cap:` line, use `caps.runHours`). (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
