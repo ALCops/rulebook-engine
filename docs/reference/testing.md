@@ -309,13 +309,17 @@ A failed check does not stop the others; the script throws at the end when one f
 
 #### Live run
 
-2027-01-01, all *observed*, result **incomplete**. Repository [Arthurvdv/rulebook-smoke-20270101-083729](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729), created from [ALCops/rulebook](https://github.com/ALCops/rulebook) at [def0516](https://github.com/ALCops/rulebook/commit/def05162b64f9f956d62bdb583a258ee456ab931), without the `GHTOKENWORKFLOW` secret. The table is a summary written by hand from the records of two calls, not the output of the script: the second run of a row is from a second call with `-Repository` on the same repository, which looked at the same Validate run. No pull request was opened. Both calls ran the first version of the script; the Validate check on the update pull request came later.
+2027-01-02 (UTC), all *observed*: smoke run 20270102-120044, result **passed**. Repository [Arthurvdv/rulebook-smoke-20270102-114335](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335), template [ALCops/rulebook](https://github.com/ALCops/rulebook) at [bb25a05](https://github.com/ALCops/rulebook/commit/bb25a05d2125b599493581699f6dd2d29f5f432e) (v1.0.0-beta.11), with the `GHTOKENWORKFLOW` secret (GitHub App) set by the maintainer.
 
-| Workflow | Runs | Result | Observed |
-|---|---|---|---|
-| Validate | [53114151229](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114151229) | passed | validation passed on `main`; notice "template commit def0516 not recorded; run Update Rulebook System Files once" |
-| Publish (no deploy) | [53114212253](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114212253), [53114565748](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114565748) | passed | staged 12 endpoints and 12 skeletons; the repository has no Pages site |
-| Update Rulebook System Files | [53114278484](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114278484), [53114647660](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114647660) | needs-secret | "The GHTOKENWORKFLOW secret is needed to update system files." |
-| Change Rule | [53114308077](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114308077), [53114692935](https://github.com/Arthurvdv/rulebook-smoke-20270101-083729/actions/runs/53114692935) | needs-secret | "The GHTOKENWORKFLOW secret is needed to change a rule." |
+| Workflow | Run | Pull request | Result | Observed |
+|---|---|---|---|---|
+| Validate | [53294359810](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/actions/runs/53294359810) |  | passed | validation passed on main |
+| Publish (no deploy) | [53294431371](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/actions/runs/53294431371) |  | passed | staged 12 endpoints and 12 skeletons without deploying |
+| Update Rulebook System Files | [53294526204](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/actions/runs/53294526204) |  | passed | No updates available |
+| Change Rule | [53294594373](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/actions/runs/53294594373) | [#2](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/pull/2) | passed | the pull request is open |
 
-Not observed yet: an update that reports current and a rule change that opens its pull request; both need the secret.
+This was a call with `-Repository` on a repository the script had created earlier that day. The update was current at its first run, because an update pull request ([#1](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/pull/1)) had been merged by hand just before the call. So the script's own merge of a first update pull request ran only against the mocked `gh`, not live.
+
+**The standing smoke repository.** This repository is kept, with its secret, for later runs with `-Repository`; do not delete it, although its description says that it can be deleted. The release check of [#236](https://github.com/ALCops/rulebook-engine/issues/236) reuses it.
+
+An earlier run on 2027-01-01, with the first version of the script on template [def0516](https://github.com/ALCops/rulebook/commit/def05162b64f9f956d62bdb583a258ee456ab931) (v1.0.0-beta.10) and without the secret, was **incomplete**: Validate and Publish passed, Update and Change Rule stopped at the missing secret (`needs-secret`). Its repository `Arthurvdv/rulebook-smoke-20270101-083729` no longer exists, so its runs cannot be linked.
