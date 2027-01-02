@@ -35,7 +35,7 @@ Repositories: <owner/repo, ...>
 
 - none
 
-[The section is created as `- none` and gets one task line per thing that only this issue records, as it happens (SKILL.md steps 2, 4, 6.3 and 8):
+[The section is created as `- none`; the first task line replaces that line, and the section gets one task line per thing that only this issue records, as it happens (SKILL.md steps 2, 4, 6.3 and 8):
 `- [ ] <owner/name>: scratch repository for #<n>, keep or delete`
 `- [ ] <card from the executor, for #<n>>`
 `- [ ] #<n>: skipped, untrusted author and no trusted comment; accept it with a comment or close it`

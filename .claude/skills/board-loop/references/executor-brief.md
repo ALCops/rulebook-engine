@@ -110,7 +110,7 @@ done | parked
 ## Cards for the maintainer
 <secrets, resources, human steps> or none
 ## Scratch repositories
-<owner/name you created for a live run> or none
+<owner/name you created or found for a live run> or none
 ## Not exercised
 <acceptance criteria not run and why> or none
 ## Question

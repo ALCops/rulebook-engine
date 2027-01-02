@@ -30,7 +30,7 @@ The current run is the newest open issue with label `config.labels.runSummary` w
 - One whose `Started:` is longer ago than the window in its `Cap:` line (`config.caps.runHours` only when that line has no hours; never `--hours`): the cap is reached (whether by this loop or by an earlier session that left it). Finish it (step 8, reason "run cap", which parks its interrupted items) and stop; a new run starts with the next `/board-loop` or `/loop /board-loop` the user runs. When `--hours` was given, say that it started no run: this tick only ended the old one, and the same command again starts a run with that window. With `--dry-run` only report it and use now as the run start.
 - Otherwise it is the current run; its `Started:` time is the run start used by step 2. It keeps its window (the `Cap:` line, or `config.caps.runHours` when that line has no hours): when `--hours` names another one, say that the open run keeps its `<n>` h and go on. The maintainer changes the window of an open run by editing that line on the run issue.
 
-An open run issue that has an `Ended:` line (recipe R0, second command) was interrupted in its end step: complete the tail of step 8 for it (the counts in the title, the *Run ended* comment, the close when no unticked task line is left), skipping what is already there, before anything else; with `--dry-run` only report it.
+An open run issue that has an `Ended:` line but no *Run ended* comment (recipe R0, second command) was interrupted in its end step: complete the tail of step 8 for it (the counts in the title when they are missing, the comment, the close when no unticked task line is left), before anything else; with `--dry-run` only report it. An open run that has both is one that waits for the maintainer: the loop leaves it alone, whatever its task list says, and the maintainer closes it.
 
 The window is checked at the start of a tick only: an item picked inside it is finished, so a run can end later than its window.
 
@@ -45,6 +45,8 @@ Resume rule: an item line in the *Items* table whose outcome is still `in progre
 7. Nothing at all: start the item over at step 3.
 
 Anything else: park it (step 7) with the note "interrupted" and go on.
+
+A resumed item of a live run: the repository `<liveRuns.owner>/<repoPattern>` for it exists (`gh repo view`) and the run issue does not list it yet (a stop between its creation and the executor's report): record it as step 4 does.
 
 ## 2. Pick
 
@@ -65,7 +67,7 @@ With `--dry-run`: print the run state, the ten first pickable items as `order si
 
 Spawn one executor: the Agent tool, `subagent_type` general-purpose, `model` = `config.models.executor`, `run_in_background` true, with the executor brief filled in (issue number, title, URL, `config.signature`, the full issue text with its comments and their trust, the answer from the question issue when resuming, what already exists on the branch, repository, worktree path, branch, the conventions and checks of the repository from the config, the repo map with the resolved paths, the scratch folder, the live-run rule, the tier rule, `config.never`). The executor implements, tests, runs the checks, commits with its trailer, pushes the branch, writes the pull request body draft to the scratch file named in the brief, and hands back one report with the headings the brief fixes.
 
-On the report:
+On the report (this one and every later report of the executor, after a review round of step 5.3 or a red check of step 6.2):
 
 - It parks (a tier-2 question, a missing human input): step 7.
 - It names a scratch repository it created: write it into the run issue now (recipe R4), under *Scratch repositories* and as a task line under *For the maintainer*, before anything else happens to the item; the same for a card under *Cards for the maintainer* that no question issue of this item will carry (a card that is an unmet acceptance criterion goes into the question issue of step 7 instead).

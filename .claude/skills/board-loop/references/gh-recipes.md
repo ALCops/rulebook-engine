@@ -9,10 +9,11 @@ gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,
   --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t), hours: (.body | (capture("(^|\n)Cap: *(?<h>[0-9]+([.][0-9]+)?) *h") | .h | tonumber) // null)}'
 ```
 
-No output means no current run. An open run issue that does have an `Ended:` line was interrupted in its end step (SKILL.md step 1 completes its tail with R4):
+No output means no current run. An open run issue that does have an `Ended:` line and no *Run ended* comment was interrupted in its end step (SKILL.md step 1 completes its tail with R4); one with the comment waits for the maintainer and is left alone:
 
 ```sh
 gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body --jq '.[] | select(.body | test("(^|\n)Ended:")) | {number, title}'
+gh api repos/$R/issues/<n>/comments --jq '[.[] | select(.body | startswith("Ended "))] | length'   # 0: the tail is missing
 ```
 
 `hours` is the time window of the run (null: no hours in the `Cap:` line, use `caps.runHours`). (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
@@ -54,14 +55,18 @@ gh api repos/$R/issues/<run> --jq .body > <file>     # PowerShell: join the line
 gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
 ```
 
-At the end of the run (SKILL.md step 8), after the body with its `Ended:` line, in this order: the title, the count of unticked task lines, the *Run ended* comment that states the count, and the close only when the count is 0. The count is taken from the body you just wrote (a read that fails is not 0: stop and leave the issue open):
+At the end of the run (SKILL.md step 8), after the body with its `Ended:` line, in this order: the title, the count of unticked task lines, the *Run ended* comment that states the count, and the close only when the count is 0. Two calls, because the comment text needs the count. The count is taken from the body you just wrote; a read that fails is not 0: stop and leave the issue open, the next tick completes the tail (step 1).
 
 ```sh
-gh api -X PATCH repos/$R/issues/<run> -f title="<title>: <a> merged, <b> parked, <c> filed"
+gh api -X PATCH repos/$R/issues/<run> -f title="<title>: <a> merged, <b> parked, <c> filed" --jq .title || exit 1
 gh api repos/$R/issues/<run> --jq .body > <file> || exit 1
-k=$(grep -c '^- \[ \]' <file> || true)   # grep exits 1 when the count is 0, which is the close case
-gh issue comment <run> -R $R --body-file <comment>
-[ "$k" = 0 ] && gh issue close <run> -R $R --reason completed
+k=$(grep -c '^- \[ \]' <file> || true); echo "k=$k"   # grep exits 1 when the count is 0, which is the close case
+```
+
+Write the *Run ended* comment with that count, then:
+
+```sh
+gh issue comment <run> -R $R --body-file <comment> && if [ <k> = 0 ]; then gh issue close <run> -R $R --reason completed; fi
 ```
 
 ## R5. File an issue (spin-off or question) and place it
