@@ -1,5 +1,9 @@
 # Release notes
 
+## v1.0.0-beta.12
+
+- Engine: the testing reference records the full template smoke run with the `GHTOKENWORKFLOW` secret and names the standing smoke repository ([#93](https://github.com/ALCops/rulebook-engine/issues/93))
+
 ## v1.0.0-beta.11
 
 - Engine: a board loop skill (`.claude/skills/board-loop/`) that works through the Rulebook v1 board unattended, one issue per tick with an executor, an automated review and a squash merge, and files what it cannot settle as issues for the maintainer; a `CLAUDE.md` with the sibling layout and the conventions ([#169](https://github.com/ALCops/rulebook-engine/pull/169))
