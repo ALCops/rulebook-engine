@@ -13,7 +13,7 @@ No output means no current run. An open run issue that does have an `Ended:` lin
 
 ```sh
 gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body --jq '.[] | select(.body | test("(^|\n)Ended:")) | {number, title}'
-gh api repos/$R/issues/<n>/comments --jq '[.[] | select(.body | startswith("Ended ")) | .body | split("\n")[0]]'   # []: the tail is missing; else the comment's first line
+gh api repos/$R/issues/<n>/comments --jq '[.[] | select((.body | startswith("Ended ")) and (.author_association == "OWNER" or .author_association == "MEMBER")) | .body | split("\n")[0]]'   # trusted authors only (config.trustedAuthors.associations); []: the tail is missing; else the comment's first line
 ```
 
 `hours` is the time window of the run (null: no hours in the `Cap:` line, use `caps.runHours`). (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
@@ -58,7 +58,8 @@ gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
 At the end of the run (SKILL.md step 8), after the body with its `Ended:` line, in this order: the title, the count of unticked task lines, the *Run ended* comment that states the count, and the close only when the count is 0. Two calls, because the comment text needs the count. The count is taken from the body you just wrote; a read that fails is not 0: stop and leave the issue open, the next tick completes the tail (step 1).
 
 ```sh
-gh api -X PATCH repos/$R/issues/<run> -f title="<title>: <a> merged, <b> parked, <c> filed" --jq .title || exit 1   # only when the title has no counts yet
+t=$(gh api repos/$R/issues/<run> --jq .title) || exit 1
+case "$t" in *" merged,"*) ;; *) gh api -X PATCH repos/$R/issues/<run> -f title="$t: <a> merged, <b> parked, <c> filed" --jq .title || exit 1 ;; esac   # the counts once
 gh api repos/$R/issues/<run> --jq .body > <file> || exit 1
 k=$(grep -c '^- \[ \]' <file> || true); echo "k=$k"   # grep exits 1 when the count is 0, which is the close case
 ```
