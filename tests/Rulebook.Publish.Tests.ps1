@@ -19,9 +19,15 @@ BeforeAll {
         return Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
     }
 
+    # Staging costs seconds per run on the 634 ids of template/, so only the first Describe stages template/ itself;
+    # the tests that change a copy, or stage once more, use a small one (#234). AA0072 is the id of the override.
+    $script:smallTemplate = New-SmallTemplate -Destination (Join-Path $TestDrive 'small-template') -Id 'AA0072'
+
     function Copy-Template {
+        # A copy of the small template, or of template/ with -Full.
+        param([switch]$Full)
         $destination = Get-TestFolder
-        Copy-FixtureTree -Source $script:templateDir -Destination $destination
+        Copy-FixtureTree -Source $(if ($Full) { $script:templateDir } else { $script:smallTemplate }) -Destination $destination
         return (Resolve-Path -LiteralPath $destination).ProviderPath
     }
 
@@ -55,7 +61,7 @@ AfterAll {
 
 Describe 'New-RulebookPublishStage on template/' {
     BeforeAll {
-        $script:stageRoot = Copy-Template
+        $script:stageRoot = Copy-Template -Full
         $script:output = Get-TestFolder
         $script:manifest = @(New-RulebookPublishStage -RepositoryRoot $stageRoot -BaseUrl $baseUrl -OutputPath $output)
     }
@@ -140,8 +146,8 @@ Describe 'New-RulebookPublishStage on template/' {
     }
 
     It 'refuses a site model built for another base URL' {
-        $model = Read-RulebookSiteModel -RepositoryRoot $stageRoot -BaseUrl 'https://other.example.com/rulebook'
-        { New-RulebookPublishStage -RepositoryRoot $stageRoot -BaseUrl $baseUrl -OutputPath (Get-TestFolder) -SiteModel $model } | Should-Throw -ExceptionMessage "The site model was built for baseUrl 'https://other.example.com/rulebook', not '$baseUrl'*"
+        $model = Read-RulebookSiteModel -RepositoryRoot $smallTemplate -BaseUrl 'https://other.example.com/rulebook'
+        { New-RulebookPublishStage -RepositoryRoot $smallTemplate -BaseUrl $baseUrl -OutputPath (Get-TestFolder) -SiteModel $model } | Should-Throw -ExceptionMessage "The site model was built for baseUrl 'https://other.example.com/rulebook', not '$baseUrl'*"
     }
 
     It 'refuses a repository without catalog/diagnostics.json' {
@@ -179,7 +185,7 @@ Describe 'New-RulebookPublishStage on template/' {
 
     It 'writes the repository into rulebook.json with -Repository' {
         $folder = Get-TestFolder
-        $null = New-RulebookPublishStage -RepositoryRoot $stageRoot -BaseUrl $baseUrl -OutputPath $folder -Repository 'Contoso/Rulebook'
+        $null = New-RulebookPublishStage -RepositoryRoot $smallTemplate -BaseUrl $baseUrl -OutputPath $folder -Repository 'Contoso/Rulebook'
         ([System.IO.File]::ReadAllText((Join-Path $folder 'rulebook.json'), $utf8) | ConvertFrom-Json -AsHashtable)['repository'] | Should-Be 'Contoso/Rulebook'
     }
 
@@ -195,7 +201,7 @@ Describe 'New-RulebookPublishStage on template/' {
         $folder = Get-TestFolder
         [void](New-Item -ItemType Directory -Path (Join-Path $folder 'rulesets') -Force)
         Set-Content -LiteralPath (Join-Path $folder 'rulesets' 'removed.vnext.ruleset.json') -Value '{}'
-        $null = New-RulebookPublishStage -RepositoryRoot $stageRoot -BaseUrl $baseUrl -OutputPath $folder
+        $null = New-RulebookPublishStage -RepositoryRoot $smallTemplate -BaseUrl $baseUrl -OutputPath $folder
         Test-Path -LiteralPath (Join-Path $folder 'rulesets' 'removed.vnext.ruleset.json') | Should-BeFalse
         (Get-RelativeFileList -Root $folder).Count | Should-Be 27
     }

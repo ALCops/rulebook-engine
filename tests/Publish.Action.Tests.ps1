@@ -10,6 +10,7 @@ BeforeAll {
     $script:templateDir = Join-Path $script:repoRoot 'template'
     $script:stub = Join-Path $PSScriptRoot 'Helpers' 'HugoStub.ps1'
     # Loaded here too, so the mocks of Install-Hugo and Resolve-RulebookPublishTarget find them in a filtered run.
+    Import-Module (Join-Path $script:repoRoot 'modules' 'Rulebook.Generate.psd1') -Force
     Import-Module (Join-Path $script:repoRoot 'modules' 'Rulebook.Publish.psd1') -Force
     Import-Module (Join-Path $script:repoRoot 'modules' 'Rulebook.Site.psd1') -Force
     . (Join-Path $PSScriptRoot 'Helpers' 'RepoFixture.ps1')
@@ -25,12 +26,16 @@ BeforeAll {
         return Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 12))
     }
 
+    # Staging costs seconds per run on the 634 ids of template/, so the tests copy a small one (#234); the first stage
+    # test runs on template/ itself (-Full).
+    $script:smallTemplate = New-SmallTemplate -Destination (Join-Path $TestDrive 'small-template')
+
     function Copy-Template {
-        # A copy of template/ with baseUrl set, or left empty with -EmptyBaseUrl; -NoSite sets site.enabled to false;
+        # A copy of the small template, or of template/ with -Full, with baseUrl set, or left empty with -EmptyBaseUrl; -NoSite sets site.enabled to false;
         # -Dist sets publish.target dist-repo with the dist repository Contoso/rulebook-dist, branch main.
-        param([switch]$EmptyBaseUrl, [switch]$NoSite, [switch]$Dist)
+        param([switch]$EmptyBaseUrl, [switch]$NoSite, [switch]$Dist, [switch]$Full)
         $destination = Get-TestFolder
-        Copy-FixtureTree -Source $script:templateDir -Destination $destination
+        Copy-FixtureTree -Source $(if ($Full) { $script:templateDir } else { $script:smallTemplate }) -Destination $destination
         $data = Join-Path $destination 'site' 'data'
         if (Test-Path -LiteralPath $data) { Remove-Item -LiteralPath $data -Recurse -Force }
         $setBaseUrl = -not $EmptyBaseUrl
@@ -190,7 +195,7 @@ Describe 'Publish.ps1 -Phase Stage' {
     It 'stages a template copy with the site without deploying and writes the outputs and the summary' {
         # The dry run makes no API call.
         Mock Invoke-PagesPreflight { throw 'must not run' }
-        $root = Copy-Template
+        $root = Copy-Template -Full
         $outputFile = Join-Path $TestDrive 'github-output.txt'
         $env:GITHUB_OUTPUT = $outputFile
         try {
@@ -243,7 +248,8 @@ Describe 'Publish.ps1 -Phase Stage' {
             $page.Path | Should-Be ($page.Url.Substring('https://contoso.github.io/rulebook/'.Length) + 'index.html')
             Test-Path -LiteralPath $page.StagedFile -PathType Leaf | Should-BeTrue
         }
-        $run.Result.Site.PageCount | Should-Be 644
+        # 3 stage, 4 level, setup/ and how-it-works/ pages, the index and one page per rule of the small template.
+        $run.Result.Site.PageCount | Should-Be (10 + @((Get-Content -LiteralPath (Join-Path $staging 'catalog' 'diagnostics.json') -Raw | ConvertFrom-Json).diagnostics).Count)
         $run.Result.Manifest[-11].Kind | Should-Be 'index'
     }
 

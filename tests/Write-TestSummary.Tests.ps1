@@ -186,6 +186,63 @@ Describe 'Write-TestSummary.ps1 Coverage section' {
     }
 }
 
+Describe 'Write-TestSummary.ps1 with the files of several groups (#234)' {
+    BeforeAll {
+        function New-GroupResult {
+            # A results file with one suite of one passed test, or of one failed test with -Failed.
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
+            param([string]$Path, [string]$Suite, [switch]$Failed)
+            $case = if ($Failed) { '<test-case name="a.b" result="Failure" time="0.5"><failure><message>broken</message></failure></test-case>' } else { '<test-case name="a.b" result="Success" time="0.5" />' }
+            [System.IO.File]::WriteAllText($Path, "<test-results name=`"Pester`"><test-suite name=`"Pester`"><results><test-suite name=`"/repo/tests/$Suite`" time=`"1.5`"><results>$case</results></test-suite></results></test-suite></test-results>")
+        }
+
+        function New-GroupCoverage {
+            # A coverage file of modules/A.psm1 with the given covered and missed line numbers.
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
+            param([string]$Path, [int[]]$Covered, [int[]]$Missed)
+            $lines = (@($Covered | ForEach-Object { "<line nr=`"$_`" mi=`"1`" ci=`"1`" />" }) + @($Missed | ForEach-Object { "<line nr=`"$_`" mi=`"1`" ci=`"0`" />" })) -join ''
+            [System.IO.File]::WriteAllText($Path, "<report name=`"Pester`"><package name=`"modules`"><sourcefile name=`"A.psm1`">$lines<counter type=`"LINE`" missed=`"$($Missed.Count)`" covered=`"$($Covered.Count)`" /></sourcefile></package></report>")
+        }
+    }
+
+    It 'lists the suites of every file under one totals line and annotates a failed test of any of them' {
+        $folder = Get-TestFolder
+        $one = Join-Path $folder 'testResults-one.xml'
+        $two = Join-Path $folder 'testResults-two.xml'
+        New-GroupResult -Path $one -Suite 'One.Tests.ps1'
+        New-GroupResult -Path $two -Suite 'Two.Tests.ps1' -Failed
+        $run = Invoke-Entry @{ TestResultsPath = @($one, $two); CoveragePath = '' }
+        @($run.Result.Suites | ForEach-Object Suite) | Should-BeCollection @('tests/One.Tests.ps1', 'tests/Two.Tests.ps1')
+        $run.Result.Summary | Should-MatchString '(?m)^\*\*2 tests\*\*: 1 passed, 1 failed, 0 skipped in 3\.0 s\.$'
+        @($run.Lines | Where-Object { $_ -like '::*' }) | Should-BeCollection @('::error file=tests/Two.Tests.ps1,title=Pester::a.b: broken')
+    }
+
+    It 'names the results and coverage file of a group that wrote none and counts the other groups' {
+        $folder = Get-TestFolder
+        $one = Join-Path $folder 'testResults-one.xml'
+        $cover = Join-Path $folder 'coverage-one.xml'
+        New-GroupResult -Path $one -Suite 'One.Tests.ps1'
+        New-GroupCoverage -Path $cover -Covered 1, 2 -Missed 3
+        $run = Invoke-Entry @{ TestResultsPath = @($one, (Join-Path $folder 'testResults-two.xml')); CoveragePath = @($cover, (Join-Path $folder 'coverage-two.xml')) }
+        $run.Result.Summary | Should-MatchString '(?m)^No test results \(testResults-two\.xml not found\)\.$'
+        $run.Result.Summary | Should-MatchString '(?m)^No coverage report \(coverage-two\.xml not found\)\.$'
+        $run.Result.Totals.Tests | Should-Be 1
+        $run.Result.CoverageTotals.Covered | Should-Be 2
+    }
+
+    It 'merges the coverage by line: covered in one group is covered, missed in every group is missed' {
+        $folder = Get-TestFolder
+        $one = Join-Path $folder 'coverage-one.xml'
+        $two = Join-Path $folder 'coverage-two.xml'
+        New-GroupCoverage -Path $one -Covered 1, 2 -Missed 3, 4
+        New-GroupCoverage -Path $two -Covered 2, 3 -Missed 1, 4
+        $run = Invoke-Entry @{ TestResultsPath = $results; CoveragePath = @($one, $two) }
+        $run.Result.Files.Count | Should-Be 1
+        $run.Result.Summary | Should-MatchString '(?m)^\| `modules/A\.psm1` \| 3 \| 1 \| 75\.0 \|$'
+        $run.Result.Summary | Should-MatchString '(?m)^\| \*\*Total\*\* \| 3 \| 1 \| 75\.0 \|$'
+    }
+}
+
 Describe 'Write-TestSummary.ps1 output' {
     It 'appends to -SummaryPath and keeps what is there' {
         $path = Join-Path (Get-TestFolder) 'summary.md'

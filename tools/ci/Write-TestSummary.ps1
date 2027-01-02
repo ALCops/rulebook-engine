@@ -17,17 +17,25 @@ the Markdown goes to the host):
 Every failed test is one error annotation, ::error file=<suite path>,title=Pester::<test name>: <first message
 line>, unless -NoAnnotations. Paths are relative to -RepositoryRoot with '/' separators.
 
+Both parameters take one file or the files of several runs, one per group of suites (#234). The suites of the results
+files follow each other in the order given. Several coverage files are merged by line: a line is covered when one run
+covered it, so the files must measure the same sources. A missing or unreadable file is one line in its section, and the
+other files still count.
+
 The script never calls exit and never fails the step: Pester's Run.Exit already failed the job, and a missing
 results file is one line in the summary. Coverage is a report, not a gate (D51). It returns { Suites, Totals, Files,
 CoverageTotals, FailedTests, Summary }.
 
 .EXAMPLE
 ./tools/ci/Write-TestSummary.ps1 -TestResultsPath testResults.xml -CoveragePath coverage.xml
+
+.EXAMPLE
+./tools/ci/Write-TestSummary.ps1 -TestResultsPath testResults-scan.xml, testResults-rest.xml -CoveragePath coverage-scan.xml, coverage-rest.xml
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(Mandatory)][string]$TestResultsPath,
-    [AllowEmptyString()][string]$CoveragePath,
+    [Parameter(Mandatory)][string[]]$TestResultsPath,
+    [AllowEmptyString()][string[]]$CoveragePath,
     [AllowEmptyString()][string]$SummaryPath = $env:GITHUB_STEP_SUMMARY,
     [string]$RepositoryRoot = (Join-Path $PSScriptRoot '..' '..'),
     [switch]$NoAnnotations
@@ -98,21 +106,23 @@ $totals = [pscustomobject]@{ Tests = 0; Passed = 0; Failed = 0; Skipped = 0; Sec
 
 # 1. Pester
 [void]$summary.AppendLine('## Pester').AppendLine()
-$results = $null
-$resultsFile = Resolve-ActionPath $TestResultsPath
-if (-not (Test-Path -LiteralPath $resultsFile -PathType Leaf)) {
-    [void]$summary.AppendLine("No test results ($(Split-Path -Leaf $TestResultsPath) not found).").AppendLine()
-} else {
+$results = [System.Collections.Generic.List[object]]::new()
+foreach ($path in $TestResultsPath) {
+    $resultsFile = Resolve-ActionPath $path
+    if (-not (Test-Path -LiteralPath $resultsFile -PathType Leaf)) {
+        [void]$summary.AppendLine("No test results ($(Split-Path -Leaf $path) not found).").AppendLine()
+        continue
+    }
     try {
-        $results = Read-XmlFile -Path $resultsFile
+        $results.Add((Read-XmlFile -Path $resultsFile))
     } catch {
         # An empty or cut file: one line, and the rest of the summary is still written.
-        [void]$summary.AppendLine("Test results could not be read ($(Split-Path -Leaf $TestResultsPath)): $(Get-ReadError $_)").AppendLine()
+        [void]$summary.AppendLine("Test results could not be read ($(Split-Path -Leaf $path)): $(Get-ReadError $_)").AppendLine()
     }
 }
-if ($null -ne $results) {
+if ($results.Count -gt 0) {
     # The test files are the suites directly under the root suite 'Pester'.
-    foreach ($fileSuite in @($results.SelectNodes('/test-results/test-suite/results/test-suite'))) {
+    foreach ($fileSuite in @($results | ForEach-Object { $_.SelectNodes('/test-results/test-suite/results/test-suite') })) {
         $path = Get-RelativePath -Path $fileSuite.GetAttribute('name')
         $seconds = 0.0
         [void][double]::TryParse($fileSuite.GetAttribute('time'), [System.Globalization.NumberStyles]::Float, $invariant, [ref]$seconds)
@@ -160,36 +170,62 @@ if ($null -ne $results) {
 $files = [System.Collections.Generic.List[object]]::new()
 $coverageTotals = $null
 [void]$summary.AppendLine('## Coverage').AppendLine()
-$report = $null
-$coverageFile = if ([string]::IsNullOrEmpty($CoveragePath)) { '' } else { Resolve-ActionPath $CoveragePath }
-if ([string]::IsNullOrEmpty($coverageFile) -or -not (Test-Path -LiteralPath $coverageFile -PathType Leaf)) {
-    $name = if ([string]::IsNullOrEmpty($CoveragePath)) { 'coverage.xml' } else { Split-Path -Leaf $CoveragePath }
-    [void]$summary.AppendLine("No coverage report ($name not found).").AppendLine()
-} else {
+$reports = [System.Collections.Generic.List[object]]::new()
+foreach ($path in @($CoveragePath)) {
+    $coverageFile = if ([string]::IsNullOrEmpty($path)) { '' } else { Resolve-ActionPath $path }
+    if ([string]::IsNullOrEmpty($coverageFile) -or -not (Test-Path -LiteralPath $coverageFile -PathType Leaf)) {
+        $name = if ([string]::IsNullOrEmpty($path)) { 'coverage.xml' } else { Split-Path -Leaf $path }
+        [void]$summary.AppendLine("No coverage report ($name not found).").AppendLine()
+        continue
+    }
     try {
-        $report = Read-XmlFile -Path $coverageFile
+        $reports.Add((Read-XmlFile -Path $coverageFile))
     } catch {
-        [void]$summary.AppendLine("Coverage report could not be read ($(Split-Path -Leaf $CoveragePath)): $(Get-ReadError $_)").AppendLine()
+        [void]$summary.AppendLine("Coverage report could not be read ($(Split-Path -Leaf $path)): $(Get-ReadError $_)").AppendLine()
     }
 }
-if ($null -ne $report) {
+if ($reports.Count -gt 0) {
     $newRow = {
-        param([string]$File, $Counter)
-        $covered = if ($Counter) { [int]$Counter.GetAttribute('covered') } else { 0 }
-        $missed = if ($Counter) { [int]$Counter.GetAttribute('missed') } else { 0 }
-        $percent = if ($covered + $missed -eq 0) { $null } else { 100.0 * $covered / ($covered + $missed) }
-        return [pscustomobject]@{ File = $File; Covered = $covered; Missed = $missed; Percent = $percent }
+        param([string]$File, [int]$Covered, [int]$Missed)
+        $percent = if ($Covered + $Missed -eq 0) { $null } else { 100.0 * $Covered / ($Covered + $Missed) }
+        return [pscustomobject]@{ File = $File; Covered = $Covered; Missed = $Missed; Percent = $percent }
     }
-    foreach ($package in @($report.SelectNodes('/report/package'))) {
-        foreach ($source in @($package.SelectNodes('sourcefile'))) {
-            $file = ($package.GetAttribute('name') + '/' + $source.GetAttribute('name')).Replace('\', '/').TrimStart('/')
-            $files.Add((& $newRow $file $source.SelectSingleNode("counter[@type='LINE']")))
+    # Per source file: the LINE counter of a single report, or the union of the lines over several reports.
+    $counters = [ordered]@{}
+    foreach ($report in $reports) {
+        foreach ($source in @($report.SelectNodes('/report/package/sourcefile'))) {
+            $file = ($source.ParentNode.GetAttribute('name') + '/' + $source.GetAttribute('name')).Replace('\', '/').TrimStart('/')
+            if (-not $counters.Contains($file)) { $counters[$file] = @{ Covered = 0; Missed = 0; Lines = @{} } }
+            if ($reports.Count -eq 1) {
+                $counter = $source.SelectSingleNode("counter[@type='LINE']")
+                if ($null -ne $counter) {
+                    $counters[$file].Covered = [int]$counter.GetAttribute('covered')
+                    $counters[$file].Missed = [int]$counter.GetAttribute('missed')
+                }
+                continue
+            }
+            $lines = $counters[$file].Lines
+            foreach ($line in $source.SelectNodes('line')) {
+                $number = [int]$line.GetAttribute('nr')
+                $lines[$number] = [int]$line.GetAttribute('ci') -gt 0 -or ($lines.ContainsKey($number) -and $lines[$number])
+            }
         }
+    }
+    foreach ($file in $counters.Keys) {
+        $entry = $counters[$file]
+        if ($reports.Count -gt 1) {
+            $entry.Covered = @($entry.Lines.Values | Where-Object { $_ }).Count
+            $entry.Missed = $entry.Lines.Count - $entry.Covered
+        }
+        $files.Add((& $newRow $file $entry.Covered $entry.Missed))
     }
     $sorted = [System.Collections.Generic.List[object]]::new($files)
     $sorted.Sort([System.Comparison[object]] { param($a, $b) [string]::CompareOrdinal($a.File, $b.File) })
     $files = $sorted
-    $coverageTotals = & $newRow 'Total' $report.SelectSingleNode("/report/counter[@type='LINE']")
+    $covered = 0
+    $missed = 0
+    foreach ($row in $files) { $covered += $row.Covered; $missed += $row.Missed }
+    $coverageTotals = & $newRow 'Total' $covered $missed
     [void]$summary.AppendLine('Line coverage of the files Pester ran; a report, not a gate (D51).').AppendLine()
     [void]$summary.AppendLine('| File | Covered | Missed | Percent |').AppendLine('|---|---|---|---|')
     foreach ($row in @($files) + @($coverageTotals)) {
