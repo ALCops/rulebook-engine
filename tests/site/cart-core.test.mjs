@@ -31,6 +31,22 @@ test('storageKey and emptyCart', () => {
   assert.equal(core.LIMIT_BYTES, 7372);
 });
 
+test('cartRuleIds names every rule with a change once, whatever the op, level or stage, and follows the cart', () => {
+  assert.deepEqual(core.cartRuleIds(core.emptyCart()), []);
+  let cart = core.addChange(core.emptyCart(), set('LC0015', 'None', ['strict'], ['ci']));
+  cart = core.addChange(cart, { op: 'release', id: 'LC0099', stages: ['ci'] });
+  cart = core.addChange(cart, { op: 'remove', id: 'AA0072', levels: ['*'], stages: ['*'] });
+  cart = core.addChange(cart, set('LC0015', 'Error', ['*'], ['default']));
+  assert.deepEqual(core.cartRuleIds(cart), ['LC0015', 'LC0099', 'AA0072']);
+  // A rule stays marked until its last change leaves the cart.
+  cart = core.removeChange(cart, 0);
+  assert.deepEqual(core.cartRuleIds(cart), ['LC0099', 'AA0072', 'LC0015']);
+  cart = core.removeChange(cart, 2);
+  assert.deepEqual(core.cartRuleIds(cart), ['LC0099', 'AA0072']);
+  assert.deepEqual(core.cartRuleIds(core.withoutChanges(cart, [0])), ['AA0072']);
+  assert.deepEqual(core.cartRuleIds(core.clearCart()), []);
+});
+
 test('addChange appends, replaces an equal selection in place and never changes its input', () => {
   const empty = core.emptyCart();
   let cart = core.addChange(empty, set('LC0015', 'None', ['strict'], ['ci']));

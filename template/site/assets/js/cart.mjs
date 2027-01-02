@@ -209,6 +209,10 @@ if (config && panel && toggle && overlay) {
     });
   };
 
+  // Every page load and every change of the list tells matrix.js which rules the cart holds (#166); matrix.js runs
+  // before this module, so it hears the first one too. Typing a note or a justification changes no id.
+  const announce = () => document.dispatchEvent(new CustomEvent('rulebook:cart', { detail: { ids: core.cartRuleIds(cart) } }));
+
   // A throw (a repository the data file does not name, a broken character) shows in the status, never a dead cart.
   const render = () => {
     try {
@@ -217,6 +221,7 @@ if (config && panel && toggle && overlay) {
       submit.disabled = true;
       fail(error);
     }
+    announce();
   };
 
   // The drawer: shown or hidden with its overlay, aria-expanded on the Cart button, the is-open class on <body> (the
@@ -359,6 +364,11 @@ if (config && panel && toggle && overlay) {
   // Another tab of the same site changed the cart.
   window.addEventListener('storage', (event) => {
     if (event.key === key) { cart = load(); pendingParts = null; render(); }
+  });
+
+  // The Back button can bring a page back as it was left, without a load or a storage event for what changed since.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) { cart = load(); pendingParts = null; render(); }
   });
 
   render();

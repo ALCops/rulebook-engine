@@ -806,12 +806,15 @@ Describe 'Build-RulebookSite' {
         # The header Help link opens it on every page (and marks it there), so do the landing card and the legend.
         foreach ($text in $index, $default, $ci, $level, $rule, $setup) { $text | Should-MatchString ([regex]::Escape('<a class="nav-docs" href="/rulebook/how-it-works/">Help</a>')) }
         $help | Should-MatchString ([regex]::Escape('<a class="nav-docs" href="/rulebook/how-it-works/" aria-current="page">Help</a>'))
-        # The legend: six focusable markers whose aria-label is the explanation (site.css shows it as the tooltip; no
+        # The legend: seven focusable markers whose aria-label is the explanation (site.css shows it as the tooltip; no
         # title, so the browser shows no second tooltip), the sixth (Default, #144) with the off badge of the Default
-        # column, and the link to how-it-works/ instead of docsUrl.
+        # column, the seventh (In cart, #166), and the link to how-it-works/ instead of docsUrl. matrix.js adds the
+        # marker to the rows, so the legend's is the only one in the built page.
         foreach ($text in $default, $rule) {
             $legend = [regex]::Match($text, '<details class="legend">[\s\S]*?</details>').Value
-            Should-BeCollection -Actual ([string[]]@([regex]::Matches($legend, '<span class="tip" tabindex="0" role="img" aria-label="([A-Z][a-z ]+): [^"]+">') | ForEach-Object { $_.Groups[1].Value })) -Expected @('Override', 'Twins', 'Stage file', 'No marker', 'Quarantine', 'Default')
+            Should-BeCollection -Actual ([string[]]@([regex]::Matches($legend, '<span class="tip" tabindex="0" role="img" aria-label="([A-Z][a-z ]+): [^"]+">') | ForEach-Object { $_.Groups[1].Value })) -Expected @('Override', 'Twins', 'Stage file', 'No marker', 'Quarantine', 'Default', 'In cart')
+            $legend | Should-MatchString ([regex]::Escape('<span class="mark mark-cart">in cart</span>'))
+            ([regex]::Matches($text, 'mark-cart')).Count | Should-Be 1
             $legend | Should-MatchString ([regex]::Escape('<span class="mark mark-off">off</span>'))
             $legend | Should-NotMatchString 'class="tip"[^>]* title='
             $legend | Should-MatchString ([regex]::Escape('<a href="/rulebook/how-it-works/">How this works</a>'))

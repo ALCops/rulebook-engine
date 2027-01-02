@@ -155,6 +155,12 @@ export function clearCart() {
   return emptyCart();
 }
 
+// The ids of the rules with a change in the cart, each once, in the order of the changes: what the "in cart" marker of
+// the matrix follows (#166). Any op counts, on any level or stage.
+export function cartRuleIds(cart) {
+  return [...new Set(((cart && cart.changes) || []).map((change) => change.id))];
+}
+
 // The position in data.overrides of the entry a remove names: same id, same levels, same stages; -1 when none.
 export function overrideIndex(change, data) {
   return (data.overrides || []).findIndex((entry) =>

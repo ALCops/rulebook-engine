@@ -273,6 +273,8 @@ tr.group th { padding-top: 0.6rem; background: var(--surface-2); font-family: va
 .mark-override { background: var(--override); }
 .mark-quarantine { background: var(--quarantine); }
 .mark-off { padding: 0 0.3rem; border-radius: 3px; border: 1px solid var(--line-strong); color: var(--muted); font: 600 0.65rem/1.3 var(--mono); }
+/* On the row of a rule with a change in the cart, and on the heading of its page (matrix.js, #166) */
+.mark-cart { padding: 0 0.3rem; border-radius: 3px; background: var(--accent); color: var(--accent-text); font: 600 0.65rem/1.3 var(--mono); }
 .legend { margin: 1.25rem 0; max-width: 52rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
 .legend summary { cursor: pointer; font-weight: 600; }
 .legend ul { padding-left: 0; }
