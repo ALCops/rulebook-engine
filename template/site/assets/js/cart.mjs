@@ -368,9 +368,9 @@ if (config && panel && toggle && overlay) {
     if (cart.changes.length === 0 || window.confirm('Remove every change from the cart?')) update(core.clearCart());
   });
 
-  // Another tab of the same site changed the cart.
+  // Another tab of the same site changed the cart; this page then holds what is stored, also after a failed write.
   window.addEventListener('storage', (event) => {
-    if (event.key === key) { cart = load(); pendingParts = null; render(); }
+    if (event.key === key) { cart = load(); saved = true; pendingParts = null; render(); }
   });
 
   // The Back button can bring a page back as it was left, without a load or a storage event for what changed since. An
