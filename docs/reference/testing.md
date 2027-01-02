@@ -318,7 +318,7 @@ A failed check does not stop the others; the script throws at the end when one f
 | Update Rulebook System Files | [53294526204](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/actions/runs/53294526204) |  | passed | No updates available |
 | Change Rule | [53294594373](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/actions/runs/53294594373) | [#2](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/pull/2) | passed | the pull request is open |
 
-This was a call with `-Repository` on a repository the script had created earlier that day. The update was current at its first run, because an update pull request ([#1](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/pull/1)) had been merged by hand just before the call. So the script's own merge of a first update pull request ran only against the mocked `gh`, not live.
+This was a call with `-Repository` on a repository the script had created earlier that day. Before the call the repository had been moved by hand to the previous release (`templateUrl` at `@v1.0.0-beta.10`, a direct commit) and back to `@main` through an update pull request ([#1](https://github.com/Arthurvdv/rulebook-smoke-20270102-114335/pull/1)), merged by hand, so the update was current at its first run. The script's own merge of a first update pull request has therefore run only against the mocked `gh`, not live.
 
 **The standing smoke repository.** This repository is kept, with its secret, for later runs with `-Repository`; do not delete it, although its description says that it can be deleted. The release check of [#236](https://github.com/ALCops/rulebook-engine/issues/236) reuses it.
 
