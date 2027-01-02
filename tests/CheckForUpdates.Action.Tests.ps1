@@ -2,6 +2,10 @@
 # and the template workflow template/.github/workflows/UpdateRulebookSystemFiles.yaml. The ci.yml job update-action
 # runs the action itself on the fixtures; the update mode against a repository is in tests/Rulebook.Update.Tests.ps1.
 
+BeforeDiscovery {
+    $script:gitMissing = $null -eq (Get-Command git -ErrorAction SilentlyContinue)
+}
+
 BeforeAll {
     # The docs, schema and script URLs follow the engine ref: clear what a runner step would set, restore it in AfterAll.
     . (Join-Path $PSScriptRoot 'Helpers' 'EngineRef.ps1')
@@ -281,7 +285,7 @@ Describe 'CheckForUpdates.ps1' {
         $failedRun.Failure | Should-Be 'error'
     }
 
-    It 'reports failure push with the token hint when the push fails' {
+    It 'reports failure push with the token hint when the push fails' -Skip:$gitMissing {
         $run = Invoke-Entry @{ RepositoryRoot = $org; TemplatePath = (Join-Path $templates 'v2'); InstalledTemplatePath = (Join-Path $templates 'v1'); Update = $true; Token = 'ghp_x'; DirectCommit = $true; RemoteUrl = (Join-Path (Get-TestFolder) 'missing.git') }
         $run.Result.ExitCode | Should-Be 1
         $run.Result.Failure | Should-Be 'push'
