@@ -27,6 +27,8 @@ test('the fixture is the export the cart reads', () => {
 test('storageKey and emptyCart', () => {
   assert.equal(core.storageKey('contoso/rulebook'), 'rulebook-cart:contoso/rulebook');
   assert.equal(core.storageKey(undefined), 'rulebook-cart:');
+  assert.equal(core.submissionKey('contoso/rulebook'), 'rulebook-cart-submitted:contoso/rulebook');
+  assert.equal(core.submissionKey(undefined), 'rulebook-cart-submitted:');
   assert.deepEqual(core.emptyCart(), { version: 1, note: '', changes: [] });
   assert.equal(core.LIMIT_BYTES, 7372);
 });
@@ -327,6 +329,55 @@ test('splitParts gives the cart positions of each part, and withoutChanges drops
   const left = core.withoutChanges(cart, sent);
   assert.deepEqual(left.changes.map((change) => change.id), ['AL0200']);
   assert.deepEqual(cart.changes.length, 3, 'the input cart is unchanged');
+});
+
+test('takeSubmitted empties the cart once the form has opened and keeps the submission (#167)', () => {
+  const cart = core.setNote(core.addChange(core.addChange(core.emptyCart(), set('LC0015', 'None', ['strict'], ['ci'], 'why')),
+    { op: 'release', id: 'LC0099', stages: ['ci'] }), 'note');
+  const before = structuredClone(cart);
+  const result = core.takeSubmitted(cart);
+  assert.deepEqual(result.cart, core.emptyCart());
+  assert.deepEqual(result.submission, before);
+  assert.deepEqual(cart, before, 'the input is not changed');
+  // Submit in parts opened every part: the same.
+  assert.deepEqual(core.takeSubmitted(cart, [0, 1]), result);
+  // Nothing opened: nothing to restore, the very cart stays.
+  const none = core.takeSubmitted(cart, []);
+  assert.equal(none.cart, cart);
+  assert.equal(none.submission, null);
+});
+
+test('takeSubmitted after Submit in parts leaves the changes too large for a link, with the note', () => {
+  let cart = core.setNote(core.addChange(core.emptyCart(), set('LC0015', 'None', ['strict'], ['ci'])), 'note');
+  cart = core.addChange(cart, set('AA0001', 'Error', ['strict'], ['ci'], 'x'.repeat(8000)));
+  cart = core.addChange(cart, set('LC0029', 'Error', ['strict'], ['ci']));
+  const sent = core.splitParts(repository, template, cart).filter((part) => !part.oversize).flatMap((part) => part.indices);
+  assert.deepEqual(sent, [0, 2]);
+  const result = core.takeSubmitted(cart, sent);
+  assert.deepEqual(core.cartRuleIds(result.cart), ['AA0001']);
+  assert.equal(result.cart.note, 'note');
+  assert.deepEqual(core.cartRuleIds(result.submission), ['LC0015', 'LC0029']);
+  assert.equal(result.submission.note, 'note');
+  assert.deepEqual(core.cartRuleIds(core.restoreSubmission(result.cart, result.submission)), ['LC0015', 'LC0029', 'AA0001']);
+});
+
+test('restoreSubmission gives the submitted cart back, also through the storage, and keeps what was added since', () => {
+  let cart = core.setNote(core.addChange(core.emptyCart(), set('LC0015', 'None', ['strict'], ['ci'], 'why')), 'note');
+  cart = core.widen(core.addChange(cart, { op: 'release', id: 'LC0099', stages: ['ci'] }), 0, 'stages');
+  const { cart: cleared, submission } = core.takeSubmitted(cart);
+  const stored = core.sanitize(JSON.parse(JSON.stringify(submission)));
+  assert.deepEqual(core.restoreSubmission(cleared, stored), cart);
+  // The widened change still narrows to the stage it was added with.
+  assert.deepEqual(core.narrow(core.restoreSubmission(cleared, stored), 0, 'stages').changes[0].stages, ['ci']);
+
+  // A newer change with the same selection wins in its place, another one follows, a newer note stays.
+  let newer = core.addChange(cleared, { op: 'release', id: 'LC0029', stages: ['ci'] });
+  newer = core.setNote(core.addChange(newer, set('LC0015', 'Error', ['strict'], ['*'], 'newer')), 'newer note');
+  const merged = core.restoreSubmission(newer, stored);
+  assert.deepEqual(merged.changes.map((change) => `${change.op} ${change.id} ${change.action ?? ''}`), ['set LC0015 Error', 'release LC0099 ', 'release LC0029 ']);
+  assert.equal(merged.changes[0].justification, 'newer');
+  assert.equal(merged.note, 'newer note');
+  assert.equal(stored.changes.length, 2, 'the input is not changed');
 });
 
 test('copyPayload is the same change set, pretty-printed', () => {

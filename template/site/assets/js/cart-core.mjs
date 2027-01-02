@@ -20,6 +20,11 @@ export function storageKey(repository) {
   return 'rulebook-cart:' + (repository || '');
 }
 
+// Where the last submission is kept for Restore, in sessionStorage: the cart key's counterpart (#167).
+export function submissionKey(repository) {
+  return 'rulebook-cart-submitted:' + (repository || '');
+}
+
 export function emptyCart() {
   return { version: 1, note: '', changes: [] };
 }
@@ -318,6 +323,33 @@ export function withoutChanges(cart, indices) {
   const next = copyCart(cart);
   const drop = new Set(indices);
   next.changes = next.changes.filter((change, index) => !drop.has(index));
+  return next;
+}
+
+// The form of the changes at these positions has opened (#167): cart is what stays, submission the copy Restore takes
+// back, a cart of its own with the note. When every change went, the note goes with them; when some stay (too large
+// for a link), they keep it. submission is null when nothing opened.
+export function takeSubmitted(cart, indices = cart.changes.map((change, index) => index)) {
+  if (indices.length === 0) return { cart, submission: null };
+  const keep = new Set(indices);
+  const submission = copyCart(cart);
+  submission.changes = submission.changes.filter((change, index) => keep.has(index));
+  const rest = withoutChanges(cart, indices);
+  return { cart: rest.changes.length > 0 ? rest : emptyCart(), submission };
+}
+
+// Puts a submission back into a cart that may have gained changes since: the submitted changes first, in their order,
+// then the newer ones. What the user did last wins: a newer change with the same selection replaces the submitted
+// one in its place, and a note typed since stays.
+export function restoreSubmission(cart, submission) {
+  const next = copyCart(submission);
+  const current = copyCart(cart);
+  for (const change of current.changes) {
+    const at = next.changes.findIndex((existing) => sameSelection(existing, change));
+    if (at >= 0) next.changes[at] = change;
+    else next.changes.push(change);
+  }
+  if (current.note) next.note = current.note;
   return next;
 }
 
