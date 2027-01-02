@@ -469,6 +469,17 @@ Describe 'C12 regeneration check' {
         @(Test-Rulebook -RepositoryRoot $root).Count | Should-Be 0
     }
 
+    It 'passes on endpoints with justifications, and reports C12 when the setting and the files disagree (#162)' {
+        $root = Copy-Fixture
+        $settings = Join-Path $root '.github' 'Rulebook-Settings.json'
+        Edit-FixtureJson -Path $settings -Script { $_['endpoints'] = @{ includeJustifications = $true } }
+        (Get-RuleList @(Test-Rulebook -RepositoryRoot $root)) | Should-BeCollection @('C12')
+        $null = Update-RulebookEndpoints -RepositoryRoot $root
+        @(Test-Rulebook -RepositoryRoot $root).Count | Should-Be 0
+        Edit-FixtureJson -Path $settings -Script { $_['endpoints']['includeJustifications'] = $false }
+        (Get-RuleList @(Test-Rulebook -RepositoryRoot $root)) | Should-BeCollection @('C12')
+    }
+
     It 'uses the endpoint query, not the writer' {
         Mock Update-RulebookEndpoints -ModuleName Rulebook.Validate { throw 'the writer was called' }
         $findings = @(Test-Rulebook -RepositoryRoot (Copy-Fixture 'stale-endpoints'))

@@ -29,13 +29,13 @@
       "additionalProperties": false
     },
     "endpointRule": {
-      "description": "A rule in a generated endpoint: id and action only, never a justification.",
+      "description": "A rule in a generated endpoint: id and action, and the justification of the input that decided the action when endpoints.includeJustifications is true in the settings (#162).",
       "type": "object",
       "required": ["id", "action"],
       "properties": {
         "id": { "$ref": "#/$defs/diagnosticId" },
         "action": { "$ref": "#/$defs/ruleAction" },
-        "justification": false
+        "justification": { "$ref": "#/$defs/justification" }
       },
       "additionalProperties": false
     },
@@ -64,7 +64,7 @@
       "additionalProperties": false
     },
     "endpoint": {
-      "description": "Endpoint profile: a generated file in rulesets/. The ids whose effective action differs from the catalog default, without justification, no includes, no generalAction.",
+      "description": "Endpoint profile: a generated file in rulesets/. The ids whose effective action differs from the catalog default, each with an optional justification (endpoints.includeJustifications, off by default), no includes, no generalAction.",
       "type": "object",
       "required": ["name", "rules"],
       "properties": {

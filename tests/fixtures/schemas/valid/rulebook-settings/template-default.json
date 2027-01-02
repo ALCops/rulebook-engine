@@ -19,6 +19,7 @@
   ],
   "ghTokenWorkflowSecretName": "GHTOKENWORKFLOW",
   "commitOptions": { "createPullRequest": true, "pullRequestLabels": ["rulebook"] },
+  "endpoints": { "includeJustifications": false },
   "site": { "enabled": true, "includeJustifications": false, "updateMode": "skip" },
   "docs": { "updateMode": "skip" },
   "update": { "schedule": null },

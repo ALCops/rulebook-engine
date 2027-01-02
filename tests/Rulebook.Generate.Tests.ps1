@@ -439,6 +439,8 @@ Describe 'Get-EffectiveAction precedence' {
         if ($null -eq $_.Action) { $result.Action | Should-BeNull } else { $result.Action | Should-Be $_.Action }
         $result.Source | Should-Be $_.Source
         $result.Id | Should-Be $_.Id
+        # The twin pair title is provenance, not a justification.
+        if ($_.Source -eq 'twins') { $result.Justification | Should-BeNull } else { $result.Justification | Should-Be $result.Detail }
         if ($_.ContainsKey('Detail')) { $result.Detail | Should-Be $_.Detail }
     }
 
@@ -765,6 +767,71 @@ Describe 'Update-RulebookEndpoints' {
         $root = Join-Path $TestDrive 'empty'
         $null = New-Item -ItemType Directory -Path $root
         { Update-RulebookEndpoints -RepositoryRoot $root } | Should-Throw -ExceptionMessage 'Settings missing*'
+    }
+}
+
+Describe 'endpoints.includeJustifications (#162)' {
+    BeforeAll {
+        function Edit-EndpointSetting {
+            param([string]$Root, $Value)
+            $setting = $Value
+            Edit-FixtureJson -Path (Join-Path $Root '.github' 'Rulebook-Settings.json') -Script { $_['endpoints'] = @{ includeJustifications = $setting } }
+        }
+        function Get-EndpointRule {
+            # The rule lines of an endpoint file, id -> the line without its indent and trailing comma.
+            param([string]$Root, [string]$Leaf)
+            $map = @{}
+            foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $Root 'rulesets' $Leaf))) {
+                if ($line -match '^    (\{ "id": "([^"]+)".*\}),?$') { $map[$Matches[2]] = $Matches[1] }
+            }
+            return $map
+        }
+
+        $script:justified = Copy-Fixture
+        Edit-EndpointSetting -Root $justified -Value $true
+        $script:justifiedChanges = @(Update-RulebookEndpoints -RepositoryRoot $justified)
+    }
+
+    It 'changes no endpoint when the setting is <Name>' -ForEach @(
+        @{ Name = 'false'; Value = $false }
+        @{ Name = 'the string true'; Value = 'true' }
+        @{ Name = 'null'; Value = $null }
+    ) {
+        $root = Copy-Fixture
+        Edit-EndpointSetting -Root $root -Value $Value
+        (Read-RulebookInputs -RepositoryRoot $root).IncludeJustifications | Should-BeFalse
+        @(Update-RulebookEndpoints -RepositoryRoot $root).Count | Should-Be 0
+    }
+
+    It 'writes the justification of <Case>' -ForEach @(
+        @{ Case = 'an override'; Leaf = 'recommended.ci.ruleset.json'; Id = 'LC0029'; Expected = '{ "id": "LC0029", "action": "None", "justification": "Backlog DEV-1234" }' }
+        @{ Case = 'a stage entry'; Leaf = 'recommended.ci.ruleset.json'; Id = 'AL0432'; Expected = '{ "id": "AL0432", "action": "Info", "justification": "Replacement may not exist yet; advisory in CI; S-2" }' }
+        @{ Case = 'a level entry down the chain'; Leaf = 'strict.ruleset.json'; Id = 'AW0006'; Expected = '{ "id": "AW0006", "action": "Error", "justification": "Fixture: raised above its Warning default from Recommended" }' }
+        @{ Case = 'a quarantine entry'; Leaf = 'recommended.ci.ruleset.json'; Id = 'LC0099'; Expected = '{ "id": "LC0099", "action": "None", "justification": "New in alcops.analyzers 1.4.0-beta.1 (prerelease), quarantined 2026-10-01. Review and adopt." }' }
+    ) {
+        (Get-EndpointRule $justified $Leaf)[$Id] | Should-Be $Expected
+    }
+
+    It 'writes none for a deciding entry without one' {
+        (Get-EndpointRule $justified 'recommended.ci.ruleset.json')['AL1026'] | Should-Be '{ "id": "AL1026", "action": "Info" }'
+    }
+
+    It 'writes none for a rule the twins setting decides' {
+        $root = Copy-Fixture 'twins-appsource'
+        Edit-EndpointSetting -Root $root -Value $true
+        $null = Update-RulebookEndpoints -RepositoryRoot $root
+        (Get-EndpointRule $root 'recommended.ruleset.json')['PTE0003'] | Should-Be '{ "id": "PTE0003", "action": "None" }'
+    }
+
+    It 'changes nothing but the justifications, and every file matches the endpoint profile' {
+        $justifiedChanges.Count | Should-BeGreaterThan 0
+        @($justifiedChanges | Where-Object Change -NE 'modified').Count | Should-Be 0
+        foreach ($leaf in $shippedFiles) {
+            $text = [System.IO.File]::ReadAllText((Join-Path $justified 'rulesets' $leaf))
+            (Test-RulebookSchema -Json $text -SchemaPath (Join-Path $repoRoot 'schemas' 'ruleset.endpoint.schema.json')).IsValid | Should-BeTrue -Because $leaf
+            [regex]::Replace($text, ', "justification": "[^"]*"', '') | Should-Be ([System.IO.File]::ReadAllText((Join-Path $validMinimal 'rulesets' $leaf))) -Because $leaf
+        }
+        @(Update-RulebookEndpoints -RepositoryRoot $justified -WhatIf).Count | Should-Be 0
     }
 }
 

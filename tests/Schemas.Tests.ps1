@@ -192,11 +192,6 @@ Describe 'ruleset.schema.json (hub)' {
         (Test-Fixture -Path $Path -Schema $Hub).IsValid | Should-BeTrue
     }
 
-    It 'does not reject an endpoint rule with a justification (anyOf; the endpoint profile does)' {
-        $path = Join-Path $fixtureDir 'invalid' 'ruleset.endpoint' 'with-justification.json'
-        (Test-Fixture -Path $path -Schema (Join-Path $schemaDir 'ruleset.schema.json')).IsValid | Should-BeTrue
-    }
-
     It 'rejects <Name>' -ForEach $hubDefaultCases {
         (Test-Fixture -Path $Path -Schema $Hub).IsValid | Should-BeFalse
     }

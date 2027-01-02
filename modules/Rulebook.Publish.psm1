@@ -412,7 +412,7 @@ function New-RulebookPublishStage {
             $source = Join-Path $inputs.Root $endpoint.File
             if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { $problems.Add("$($endpoint.File) is missing"); continue }
             # The same text and comparison as Update-RulebookEndpoints, which is check C12; a test pins the two together.
-            $expected = $script:Utf8NoBom.GetBytes((ConvertTo-RulesetJson -Name $endpoint.Name -Description $endpoint.Description -Rules $endpoint.Entries))
+            $expected = $script:Utf8NoBom.GetBytes((ConvertTo-EndpointJson -Inputs $inputs -Endpoint $endpoint))
             $bytes = [System.IO.File]::ReadAllBytes($source)
             if (-not [System.Linq.Enumerable]::SequenceEqual($bytes, [byte[]]$expected)) {
                 $problems.Add("$($endpoint.File) is stale")

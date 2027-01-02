@@ -346,21 +346,23 @@ function Test-OverrideMatch {
 function ConvertTo-EffectiveResult {
     # Action and Default stay untyped: a [string] parameter would turn $null (unknown default) into ''. Entry is the
     # winning Rulebook.Override of an override result, else $null: the site export (Rulebook.Site) leaves it out to
-    # compute the action the cell would have without it.
+    # compute the action the cell would have without it. Justification is Detail without the twin pair title, which
+    # names the rule and not a reason; it is what the endpoint writer takes (#162).
     param([string]$Id, $Action, [string]$Source, $Detail, $Default, $Entry = $null)
     if ([string]::IsNullOrEmpty($Action)) { $Action = $null }
     if ([string]::IsNullOrEmpty($Default)) { $Default = $null }
     # An unknown default ($null) never equals anything, so an id absent from the catalog is always written.
     $listed = ($null -ne $Action) -and (($null -eq $Default) -or ($Action -cne $Default))
     return [pscustomobject]@{
-        PSTypeName = 'Rulebook.EffectiveAction'
-        Id         = $Id
-        Action     = $Action
-        Source     = $Source
-        Detail     = $Detail
-        Default    = $Default
-        Listed     = $listed
-        Entry      = $Entry
+        PSTypeName    = 'Rulebook.EffectiveAction'
+        Id            = $Id
+        Action        = $Action
+        Source        = $Source
+        Detail        = $Detail
+        Justification = if ($Source -cne 'twins') { $Detail } else { $null }
+        Default       = $Default
+        Listed        = $listed
+        Entry         = $Entry
     }
 }
 
@@ -657,7 +659,8 @@ function Read-RulebookInputs {
     Reads every generator input of an organization rulebook repository, from the working tree or from a git ref.
     .DESCRIPTION
     Returns a Rulebook.Inputs object (docs/rulebook/composition.md). Missing overrides.json, quarantine files or
-    base/twins.json count as empty. Absent settings give an empty rulebook (SettingsPresent false), which is how
+    base/twins.json count as empty. IncludeJustifications is endpoints.includeJustifications of the settings (only the
+    boolean true counts). Absent settings give an empty rulebook (SettingsPresent false), which is how
     Compare-RulebookEndpoints treats a ref that predates the rulebook. Throws on a missing catalog, level file or
     stage file and on an unresolved basedOn or a cycle.
     #>
@@ -666,23 +669,24 @@ function Read-RulebookInputs {
     param([Parameter(Mandatory)][string]$RepositoryRoot, [string]$Ref)
     $source = Get-FileSource -Root $RepositoryRoot -Ref $Ref
     $inputs = [pscustomobject]@{
-        PSTypeName      = 'Rulebook.Inputs'
-        Root            = $source.Root
-        Source          = $source.Source
-        SettingsPresent = $false
-        Settings        = $null
-        Levels          = @()
-        Stages          = @()
-        TwinsSetting    = 'both'
-        Twins           = Get-EmptyTwinSet
-        LevelFiles      = Get-OrdinalMap
-        Chains          = Get-OrdinalMap
-        ChainFiles      = Get-OrdinalMap
-        StageDeltas     = Get-OrdinalMap
-        Overrides       = @()
-        OverridesById   = @{}
-        Quarantine      = Get-OrdinalMap
-        Catalog         = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        PSTypeName            = 'Rulebook.Inputs'
+        Root                  = $source.Root
+        Source                = $source.Source
+        SettingsPresent       = $false
+        Settings              = $null
+        Levels                = @()
+        Stages                = @()
+        TwinsSetting          = 'both'
+        IncludeJustifications = $false
+        Twins                 = Get-EmptyTwinSet
+        LevelFiles            = Get-OrdinalMap
+        Chains                = Get-OrdinalMap
+        ChainFiles            = Get-OrdinalMap
+        StageDeltas           = Get-OrdinalMap
+        Overrides             = @()
+        OverridesById         = @{}
+        Quarantine            = Get-OrdinalMap
+        Catalog               = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
     }
 
     $settingsText = Read-SourceText -Source $source -Path $script:SettingsPath
@@ -715,6 +719,10 @@ function Read-RulebookInputs {
         }
         $inputs.TwinsSetting = $twinsSetting
     }
+
+    # Only the boolean true turns the justifications in the endpoints on, as for site.includeJustifications (D36).
+    $include = Get-MemberValue (Get-MemberValue $settings 'endpoints') 'includeJustifications'
+    $inputs.IncludeJustifications = $include -is [bool] -and $include
 
     $twinsText = Read-SourceText -Source $source -Path $script:TwinsPath
     if ($null -ne $twinsText) { $inputs.Twins = ConvertFrom-TwinsText -Text $twinsText -Path $script:TwinsPath }
@@ -775,8 +783,9 @@ function Get-EffectiveAction {
     losing twin side, else the stage entry where the level result is not None (S-4), else the level result. The level
     result is the chain where a file mentions the id, else None when the stage's quarantine lists it, else the
     analyzer default. Returns Id, Action, Source (override, twins, stage:<slug>, level:<slug>, quarantine, default),
-    Detail (the deciding entry's justification or the twin pair title), Default, Listed and Entry (the winning
-    Rulebook.Override when Source is override, else $null).
+    Detail (the deciding entry's justification or the twin pair title), Justification (the deciding entry's
+    justification, $null for twins), Default, Listed and Entry (the winning Rulebook.Override when Source is
+    override, else $null).
     #>
     [CmdletBinding(DefaultParameterSetName = 'Inputs')]
     param(
@@ -890,6 +899,22 @@ function Get-RulebookEndpoint {
     }
 }
 
+function ConvertTo-EndpointJson {
+    <#
+    .SYNOPSIS
+    The text of an endpoint file: what Update-RulebookEndpoints writes and Validate (C12) and Publish compare with.
+    .DESCRIPTION
+    -Endpoint is a Get-RulebookEndpoint result of the same -Inputs. A rule is its id and action; with
+    endpoints.includeJustifications true in the settings also the justification of the input that decided it (an
+    override, a stage or level file entry, a quarantine entry), and none when that entry has none or the twins
+    setting decided.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Inputs, [Parameter(Mandatory)]$Endpoint)
+    return ConvertTo-RulesetJson -Name $Endpoint.Name -Description $Endpoint.Description -Rules $Endpoint.Entries -IncludeJustification:$Inputs.IncludeJustifications
+}
+
 function Get-EndpointPlan {
     # The plan of Update-RulebookEndpoints and Get-RulebookEndpointChange for one Rulebook.Inputs of the working
     # tree: Existing (file name to full path of each rulesets/*.ruleset.json), Planned ({File, Change, Path, Bytes}
@@ -911,7 +936,7 @@ function Get-EndpointPlan {
     foreach ($level in $Inputs.Levels) {
         foreach ($stage in $Inputs.Stages) {
             $endpoint = Get-RulebookEndpoint -Inputs $Inputs -Level $level.Slug -Stage $stage.Slug
-            $text = ConvertTo-RulesetJson -Name $endpoint.Name -Description $endpoint.Description -Rules $endpoint.Entries
+            $text = ConvertTo-EndpointJson -Inputs $Inputs -Endpoint $endpoint
             $bytes = $script:Utf8NoBom.GetBytes($text)
             $leaf = Split-Path -Leaf $endpoint.File
             [void]$expected.Add($leaf)
@@ -1186,6 +1211,7 @@ function Get-DiagnosticSortKey {
 
 Export-ModuleMember -Function @(
     'Compare-RulebookEndpoints'
+    'ConvertTo-EndpointJson'
     'ConvertTo-JsonString'
     'ConvertTo-RulesetJson'
     'Get-AnalyzerDefault'

@@ -222,6 +222,26 @@ Describe 'New-RulebookPublishStage guards' {
         @($manifest | Where-Object Kind -EQ 'endpoint').Count | Should-Be 8
     }
 
+    It 'stages endpoints with justifications, and the site data stays the same and keeps its own switch (#162)' {
+        $root = Copy-Template
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'tests' 'fixtures' 'repos' 'valid-minimal' 'overrides.json') -Destination (Join-Path $root 'overrides.json') -Force
+        $null = Update-RulebookEndpoints -RepositoryRoot $root
+        $plain = Get-TestFolder
+        $null = New-RulebookPublishStage -RepositoryRoot $root -BaseUrl $baseUrl -OutputPath $plain -GeneratedAt ([datetime]'2026-10-17T00:00:00Z')
+
+        Edit-FixtureJson -Path (Join-Path $root '.github' 'Rulebook-Settings.json') -Script { $_['endpoints']['includeJustifications'] = $true }
+        { New-RulebookPublishStage -RepositoryRoot $root -BaseUrl $baseUrl -OutputPath (Get-TestFolder) } | Should-Throw -ExceptionMessage '*rulesets/strict.ci.ruleset.json is stale*'
+        $null = Update-RulebookEndpoints -RepositoryRoot $root
+        $output = Get-TestFolder
+        $null = New-RulebookPublishStage -RepositoryRoot $root -BaseUrl $baseUrl -OutputPath $output -GeneratedAt ([datetime]'2026-10-17T00:00:00Z')
+        [System.IO.File]::ReadAllText((Join-Path $output 'rulesets' 'strict.ci.ruleset.json'), $utf8) | Should-MatchString ([regex]::Escape('{ "id": "AA0072", "action": "Info", "justification": "House style" }'))
+        [System.IO.File]::ReadAllText((Join-Path $output 'rulebook.json'), $utf8) | Should-Be ([System.IO.File]::ReadAllText((Join-Path $plain 'rulebook.json'), $utf8))
+
+        # A change of only a justification makes the committed endpoints stale: it is a change to publish.
+        Edit-FixtureJson -Path (Join-Path $root 'overrides.json') -Script { $_['rules'][0]['justification'] = 'New text' }
+        { New-RulebookPublishStage -RepositoryRoot $root -BaseUrl $baseUrl -OutputPath (Get-TestFolder) } | Should-Throw -ExceptionMessage '*rulesets/strict.ci.ruleset.json is stale*'
+    }
+
     It 'refuses a stale endpoint and names it (D42)' {
         $root = Copy-Template
         $file = Join-Path $root 'rulesets' 'strict.ci.ruleset.json'
