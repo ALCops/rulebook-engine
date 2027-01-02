@@ -377,6 +377,49 @@ jobs:
           foreach ($failure in $failures) { Write-Host "::error::$failure" }
           if ($failures.Count -gt 0) { exit 1 }
 
+      # -RefreshInclude over the files of the step above: ci.ruleset.json gets a rule and the include of another level,
+      # so the refresh must put back that one value and no other byte; the other two files are right already. Their
+      # write time is set to a fixed past time first, so a rewrite with the same bytes shows too.
+      - name: Init script with -RefreshInclude against the staged site
+        shell: pwsh
+        env:
+          STAGING_PATH: ${{ steps.stage.outputs.stagingPath }}
+        run: |
+          $failures = [System.Collections.Generic.List[string]]::new()
+          $output = Join-Path $env:RUNNER_TEMP 'al' '.rulebook'
+          $edited = Join-Path $output 'ci.ruleset.json'
+          $stagedText = [System.IO.File]::ReadAllText((Join-Path $env:STAGING_PATH 'skeletons' 'strict.ci.ruleset.json'))
+          $rules = ",`n  `"rules`": [`n    { `"id`": `"LC0015`",   `"action`": `"None`", `"justification`": `"Kept by the refresh`" }`n  ]"
+          $expected = $stagedText.Insert($stagedText.LastIndexOf("`n}"), $rules)
+          $before = $expected.Replace('/rulesets/strict.ci.ruleset.json', '/rulesets/recommended.ci.ruleset.json')
+          if ($before -ceq $expected) { $failures.Add('the edit left the include of ci.ruleset.json as it was, so the refresh has nothing to do') }
+          [System.IO.File]::WriteAllText($edited, $before)
+          $past = [datetime]::new(2020, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)
+          $hashes = @{}
+          foreach ($stage in 'default', 'vnext') {
+            $file = Join-Path $output "$stage.ruleset.json"
+            $hashes[$stage] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            [System.IO.File]::SetLastWriteTimeUtc($file, $past)
+          }
+          $results = @(./scripts/Get-RulebookSkeletons.ps1 -BaseUrl http://127.0.0.1:8787 -Level strict -OutputPath $output -RefreshInclude)
+          $actions = @($results | ForEach-Object { "$($_.Stage)=$($_.Action)" }) -join ','
+          if ($actions -cne 'default=Unchanged,ci=Refreshed,vnext=Unchanged') { $failures.Add("the script reported $actions") }
+          $expectedBytes = [System.Text.UTF8Encoding]::new($false).GetBytes($expected)
+          $actualBytes = [System.IO.File]::ReadAllBytes($edited)
+          if ([System.Convert]::ToHexString($actualBytes) -cne [System.Convert]::ToHexString($expectedBytes)) {
+            $failures.Add('.rulebook/ci.ruleset.json is not the edited file with only includedRuleSets replaced by the one of the staged skeleton')
+            Write-Host "Expected:`n$expected`nActual:`n$([System.IO.File]::ReadAllText($edited))"
+          } else { Write-Host '.rulebook/ci.ruleset.json: includedRuleSets is the one of the staged skeleton, rules and every other byte are kept' }
+          foreach ($stage in 'default', 'vnext') {
+            $file = Join-Path $output "$stage.ruleset.json"
+            $written = [System.IO.File]::GetLastWriteTimeUtc($file)
+            if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -cne $hashes[$stage]) { $failures.Add(".rulebook/$stage.ruleset.json was right already and has changed") }
+            elseif ($written -ne $past) { $failures.Add(".rulebook/$stage.ruleset.json was right already and was rewritten at $($written.ToString('o'))") }
+            else { Write-Host ".rulebook/$stage.ruleset.json: right already, not rewritten" }
+          }
+          foreach ($failure in $failures) { Write-Host "::error::$failure" }
+          if ($failures.Count -gt 0) { exit 1 }
+
       - name: Stop the server
         if: always()
         shell: bash
