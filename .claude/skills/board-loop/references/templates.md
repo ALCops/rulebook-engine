@@ -2,7 +2,7 @@
 
 Texts the loop posts. `<...>` is filled in; a line in square brackets is a note and is not posted. Every issue body and comment the loop posts ends with `config.signature` (shown as `<signature>`), which marks it as the loop's record rather than a maintainer instruction.
 
-## Run summary (issue, label `loop-run`, title `Loop run <yyyy-mm-dd>`)
+## Run summary (issue, label `loop-run`, title `Loop run <yyyy-mm-dd>`, with ` (second)` and so on when the day already has one)
 
 ```markdown
 Started: <yyyy-mm-ddThh:mm:ssZ>
@@ -31,9 +31,18 @@ Repositories: <owner/repo, ...>
 
 - <url> -> <path>
 
-## Waiting for the maintainer
+## For the maintainer
 
-- <pull request url> (draft, <reason>)
+- none
+
+[The section is created as `- none`; the first task line replaces that line, and the section gets one task line per thing that only this issue records, as it happens (SKILL.md steps 2, 4, 6.3 and 8):
+`- [ ] <owner/name>: scratch repository for #<n>, keep or delete`
+`- [ ] <card from the executor, for #<n>>`
+`- [ ] #<n>: skipped, untrusted author and no trusted comment; accept it with a comment or close it`
+`- [ ] <pull request url>: ready, waiting for the merge`
+`- [ ] <repo> <branch>: CI red, the run stopped on it`
+`- [ ] merge refused: <pull request url>`
+A parked item or a spin-off is not listed: its own issue carries it. At the end of the run the issue is closed when no unticked line is left; otherwise it stays open until every line is ticked and the maintainer closes it.]
 
 <signature>
 ```
@@ -43,6 +52,16 @@ At the end, two lines are inserted above the signature:
 ```markdown
 Ended: <yyyy-mm-ddThh:mm:ssZ>
 Reason: <no pickable item | run cap | CI on <repo> red | merge refused: <url> | waiting for the maintainer>; merged <a>, parked <b>, filed <c>
+```
+
+Then, in this order: the title gets `: <a> merged, <b> parked, <c> filed` appended, the unticked lines of *For the maintainer* are counted, the *Run ended* comment is posted with that result, and the issue is closed when the count is 0 (recipe R4).
+
+## Run ended (comment on the run issue)
+
+```markdown
+Ended <yyyy-mm-ddThh:mm:ssZ>: <reason>; merged <a>, parked <b>, filed <c>. <Nothing waits for the maintainer: this issue is closed. | <k> line(s) wait for the maintainer (the task list in the body): this issue stays open until they are done.>
+
+<signature>
 ```
 
 ## Pull request body

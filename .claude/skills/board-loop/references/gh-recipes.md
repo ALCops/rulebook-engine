@@ -9,9 +9,16 @@ gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,
   --jq '[.[] | select(.body | test("(^|\n)Ended:") | not)] | sort_by(.createdAt) | reverse | .[0] // empty | {number, title, started: (.body | capture("Started: (?<t>[^\r\n]+)").t), hours: (.body | (capture("(^|\n)Cap: *(?<h>[0-9]+([.][0-9]+)?) *h") | .h | tonumber) // null)}'
 ```
 
-No output means no current run. `hours` is the time window of the run (null: no hours in the `Cap:` line, use `caps.runHours`). (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
+No output means no current run. An open run issue that does have an `Ended:` line and no *Run ended* comment was interrupted in its end step (SKILL.md step 1 completes its tail with R4); one whose comment says "Nothing waits for the maintainer" had its close fail (close it, nothing else); one whose comment says lines wait is the maintainer's and is left alone:
 
-Create one: `gh api repos/$R/issues -f title="Loop run <yyyy-mm-dd>" -F body=@<file> -f 'labels[]=loop-run'` (the body from the *Run summary* template; no board placement).
+```sh
+gh issue list -R $R --label loop-run --state open --limit 5 --json number,title,body --jq '.[] | select(.body | test("(^|\n)Ended:")) | {number, title}'
+gh api --paginate repos/$R/issues/<n>/comments --jq '.[] | select((.body | startswith("Ended ")) and (.author_association == "OWNER" or .author_association == "MEMBER" or .user.login == "<a login of config.trustedAuthors.logins>")) | .body | split("\n")[0]'   # trusted authors only (config.trustedAuthors: the associations or the listed logins); no output: the tail is missing; else the comment's first line
+```
+
+`hours` is the time window of the run (null: no hours in the `Cap:` line, use `caps.runHours`). (`test("^Ended:"; "m")` does not match a later line in gh's jq; a body edited on the web carries `\r`, which the capture excludes.)
+
+Create one: `gh api repos/$R/issues -f title="Loop run <yyyy-mm-dd>" -F body=@<file> -f 'labels[]=loop-run'` (the body from the *Run summary* template; no board placement). The day already has a run, open or closed (`gh issue list -R $R --label loop-run --state all --search "Loop run <yyyy-mm-dd> in:title" --json number`): the title gets ` (second)`, ` (third)` and so on.
 
 ## R1. Board items
 
@@ -46,6 +53,21 @@ Read, change, write back the whole body (the Items table gets a row per item; th
 ```sh
 gh api repos/$R/issues/<run> --jq .body > <file>     # PowerShell: join the lines before writing
 gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
+```
+
+At the end of the run (SKILL.md step 8), after the body with its `Ended:` line, in this order: the title, the count of unticked task lines, the *Run ended* comment that states the count, and the close only when the count is 0. Two calls, because the comment text needs the count. The count is taken from the body you just wrote; a read that fails is not 0: stop and leave the issue open, the next tick completes the tail (step 1).
+
+```sh
+t=$(gh api repos/$R/issues/<run> --jq .title) || exit 1
+case "$t" in *" merged,"*) ;; *) gh api -X PATCH repos/$R/issues/<run> -f title="$t: <a> merged, <b> parked, <c> filed" --jq .title || exit 1 ;; esac   # the counts once
+gh api repos/$R/issues/<run> --jq .body > <file> || exit 1
+k=$(grep -c '^- \[ \]' <file> || true); echo "k=$k"   # grep exits 1 when the count is 0, which is the close case
+```
+
+Write the *Run ended* comment with that count, then:
+
+```sh
+gh issue comment <run> -R $R --body-file <comment> && if [ <k> = 0 ]; then gh issue close <run> -R $R --reason completed; fi
 ```
 
 ## R5. File an issue (spin-off or question) and place it
@@ -101,7 +123,7 @@ gh pr merge <n> -R <owner/repo> --squash --subject '<title> (#<n>)' --body $body
 ```sh
 gh issue comment <n> -R $R --body-file <file>
 gh issue edit <n> -R $R --add-label <label>      # --remove-label
-gh issue close <n> -R $R --reason "not planned"   # only when a trusted Clarifications comment says so
+gh issue close <n> -R $R --reason "not planned"   # only when a trusted Clarifications comment says so; the run issue closes with --reason completed (R4)
 gh api repos/$R/issues/<n> --jq .author_association   # OWNER, MEMBER, CONTRIBUTOR, NONE: trust per config.trustedAuthors
 ```
 

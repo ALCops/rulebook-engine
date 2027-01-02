@@ -147,7 +147,7 @@
   "signature": "_Posted by Claude Code on behalf of the maintainer (automated)._",
   "merge": {
     "byLoop": true,
-    "$comment": "false: the loop marks the pull request ready, lists it under Waiting for the maintainer and ends the run."
+    "$comment": "false: the loop marks the pull request ready, lists it under For the maintainer (so the run issue stays open) and ends the run."
   },
   "never": [
     "push to a default branch, except on a scratch repository the loop created under liveRuns.owner",
