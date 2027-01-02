@@ -38,7 +38,7 @@ Each rule then also carries the `justification` of the entry that decided it: yo
 
 - **The text becomes public.** Anyone can read the endpoints, so the justifications of your overrides and quarantine entries (ticket numbers, customer names) are public too, even with `site.includeJustifications` set to `false`.
 - **Regenerate in the same pull request.** Changing the setting leaves `rulesets/` out of date, and Validate fails with C12 until it is regenerated: take the branch route of [levels.md](levels.md) section 3.
-- **A new justification is a change to publish.** With the setting on, editing only the text changes the endpoint, so it appears in the pull request and Publish runs by itself after the merge. The effective diff stays empty, because no action changes.
+- **A new justification is a change to publish.** With the setting on, a new text changes the endpoints where its entry decides the rule, and Publish runs by itself after the merge. The Change Rule and Apply Rulebook Change workflows regenerate those endpoints in their pull request. After an edit by hand of `overrides.json`, a quarantine file, or a level or stage file, regenerate them yourself in the same pull request (`Update-RulebookEndpoints`, or the branch route above); until then Validate fails with C12. The effective diff stays empty, because no action changes.
 
 ## 2. GitHub Pages
 
