@@ -65,8 +65,9 @@ Also: no secret in a log, a commit or a report; a child process that loads downl
 2. Implement in small commits with messages that read as release lines; every commit ends with your model's `Co-Authored-By` trailer.
 3. Documentation is part of the deliverable: the reference page, the user page under the template's `docs/` when an organization sees the change, an ADR when a decision was taken, the release-notes line (the top heading of the release notes is the next version; the first pull request after a release adds the next heading: check the tags with `git tag --sort=-creatordate | head -1`).
 4. Run the checks above. Fix what they report.
-5. Push the branch: `git push -u origin {{branch}}`.
-6. Write the body draft and hand back.
+5. Verify every acceptance criterion and collect its evidence (below): the pull request merges only when each box is ticked or deferred.
+6. Push the branch: `git push -u origin {{branch}}`.
+7. Write the body draft and hand back.
 
 ## The body draft (`{{scratch}}/pr-{{issueNumber}}.md`)
 
@@ -79,9 +80,16 @@ Also: no secret in a log, a commit or a report; a child process that loads downl
 
 - <tier-1 choices, or "none">
 
+## Acceptance
+
+- [x] <criterion, copied from the issue word for word> - evidence: <test name | CI job | log excerpt | screenshot path or link | live-run link>
+- [ ] <criterion> - not verified: <why, and what the maintainer checks>
+- [ ] After release: <criterion> - reason: <why only a deploy shows it, and what to look at then>
+- [ ] In <owner/repo>: <criterion> - reason: <the pull request there carries it>
+
 ## Not exercised
 
-- <acceptance criteria that could not be run here and why, or "none">
+- <what could not be run here and why, or "none">
 
 ## Filed on the way
 
@@ -90,7 +98,9 @@ Also: no secret in a log, a commit or a report; a child process that loads downl
 Closes #{{issueNumber}}
 ```
 
-Write `Part of #{{issueNumber}}` instead of `Closes` when a criterion stays unmet.
+The *Acceptance* section lists every criterion of the issue (and of its trusted clarifications) in its order; `- none in the issue` when there is none. Tick a box only when you ran or saw what proves it and the evidence is on the line; a criterion you could not verify stays unticked with the reason, and the pull request then waits for the maintainer instead of merging, which is fine. For a criterion about the site, a headless browser against a local build with a screenshot in the scratch folder is evidence; a criterion that needs GitHub itself (Pages, Actions, issue forms) needs a live run. Defer a box only when it truly cannot hold before the merge: `After release:` when only the maintainer's deploy can show it, `In <owner/repo>:` when its deliverable is a pull request in another repository; the reviewer audits the reason. A *Not exercised* item that a criterion depends on leaves that box unticked.
+
+Write `Part of #{{issueNumber}} (after release)` instead of `Closes` when a box is deferred with `After release:`, and `Part of #{{issueNumber}} (<repo> follows)` when another repository follows.
 
 ## Your report (hand back once, with exactly these headings)
 
@@ -109,8 +119,10 @@ done | parked
 <title; what; why out of scope; acceptance; origin: trusted | untrusted> or none
 ## Cards for the maintainer
 <secrets, resources, human steps> or none
+## Acceptance
+<each criterion: ticked (evidence) | not verified (why) | deferred (prefix and reason)>
 ## Not exercised
-<acceptance criteria not run and why> or none
+<what was not run and why> or none
 ## Question
 <only when parked: the question, the options, your recommendation>
 ```
