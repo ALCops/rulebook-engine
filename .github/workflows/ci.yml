@@ -15,7 +15,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 25, not 15: Pester alone takes 11 to over 14 minutes on ubuntu-26.04 (#187); CONTRIBUTING.md section 4.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
