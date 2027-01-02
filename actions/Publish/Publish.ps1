@@ -13,7 +13,8 @@ GitHub Pages preflight when -Deploy is set (an empty base URL is then taken from
 private site is a warning, the output private=true and no check). For dist-repo an empty base URL is
 https://raw.githubusercontent.com/<publish.repository>/<publish.branch>, with or without -Deploy, and a set one that
 differs is a warning. It stages the endpoints, the rendered skeletons,
-rulebook.json (with -Repository), catalog/diagnostics.json and the plain index.html into -StagingPath
+rulebook.json (with -Repository, and generatedAt the commit time of HEAD, so a run of the same commit stages the same
+bytes, #175; the current time outside a git checkout), catalog/diagnostics.json and the plain index.html into -StagingPath
 (New-RulebookPublishStage, which refuses stale endpoints: Publish is a gate and never commits, D42). When
 site.enabled is true it then copies the staged rulebook.json to site/data/rulebook.json and builds site/ with Hugo
 into the staging folder (Build-RulebookSite), so the dashboard replaces the plain index.html; a target that cannot
@@ -240,7 +241,12 @@ if ($Phase -eq 'Stage') {
         }
         if (-not $failed) {
             try {
-                $siteModel = Read-RulebookSiteModel -RepositoryRoot $root -BaseUrl $resolvedBaseUrl -Inputs $inputs -Repository $Repository
+                # generatedAt is the time of the published commit, not of the run: an unchanged rulebook stages the same
+                # bytes, so the dist-repo push has nothing to commit (#175).
+                $source = Get-RulebookSourceTime -RepositoryRoot $root
+                $generatedAt = if ($null -ne $source.Time) { $source.Time } else { [datetime]::UtcNow }
+                Write-Host ('generatedAt: {0} ({1})' -f $generatedAt.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture), $(if ($null -ne $source.Time) { 'the commit time of HEAD' } else { "the current time, so every run differs; $(ConvertTo-SingleLine $source.Reason)" }))
+                $siteModel = Read-RulebookSiteModel -RepositoryRoot $root -BaseUrl $resolvedBaseUrl -Inputs $inputs -Repository $Repository -GeneratedAt $generatedAt
                 $manifest = @(New-RulebookPublishStage -RepositoryRoot $root -BaseUrl $resolvedBaseUrl -OutputPath $StagingPath -Inputs $inputs -Repository $Repository -SiteModel $siteModel)
             } catch {
                 Add-Failure -Context $ctx -Kind 'stage'

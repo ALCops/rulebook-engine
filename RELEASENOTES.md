@@ -31,6 +31,7 @@
 - Cart: a rule with a change in the cart has the badge `in cart` on every stage page and on its rule page, and the badge follows the cart, also from another tab ([#166](https://github.com/ALCops/rulebook-engine/issues/166))
 - Cart: cleared as soon as Submit has sent the issue form to a new tab, without a dialog, and **Restore the last submission** puts the submitted changes back once, until the browser tab is closed; **Clear** asks in the status line and empties the cart on a second click ([#167](https://github.com/ALCops/rulebook-engine/issues/167))
 - Engine: Dependabot keeps the third-party action tags in the composite actions under `actions/` current, and the Template suite fails when one is not pinned or differs from the engine's workflows ([#172](https://github.com/ALCops/rulebook-engine/issues/172))
+- Publish: an unchanged rulebook makes no new commit in the dist repository. `generatedAt` in `rulebook.json` is now the time of the published commit instead of the run, for both targets, so publishing the same commit again with the same engine version and action inputs gives the same files; **Last published** and **Generated** on the dashboard show that time ([#175](https://github.com/ALCops/rulebook-engine/issues/175))
 
 ## v1.0.0-beta.10
 
