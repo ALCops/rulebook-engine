@@ -117,8 +117,9 @@ Describe 'actions/Publish/action.yaml' {
     }
 
     It 'uploads and deploys with the pinned Pages actions only when deploy is true and the target is pages' {
-        $yaml | Should-MatchString '(?ms)if: inputs\.deploy == ''true'' && steps\.stage\.outputs\.target == ''pages''\n      uses: actions/upload-pages-artifact@v5\n      with:\n        path: \$\{\{ steps\.stage\.outputs\.stagingPath \}\}'
-        $yaml | Should-MatchString '(?ms)id: deploy\n      if: inputs\.deploy == ''true'' && steps\.stage\.outputs\.target == ''pages''\n      uses: actions/deploy-pages@v5'
+        # Any ref: Dependabot bumps it, and the Template suite checks that it is a version tag or a sha (#172).
+        $yaml | Should-MatchString '(?ms)if: inputs\.deploy == ''true'' && steps\.stage\.outputs\.target == ''pages''\n      uses: actions/upload-pages-artifact@[^\n]+\n      with:\n        path: \$\{\{ steps\.stage\.outputs\.stagingPath \}\}'
+        $yaml | Should-MatchString '(?ms)id: deploy\n      if: inputs\.deploy == ''true'' && steps\.stage\.outputs\.target == ''pages''\n      uses: actions/deploy-pages@\S+'
         $yaml | Should-MatchString "(?m)^      if: inputs\.deploy == 'true' && inputs\.skipCheck != 'true' && steps\.stage\.outputs\.private != 'true'$"
     }
 

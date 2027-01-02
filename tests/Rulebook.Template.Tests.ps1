@@ -780,12 +780,13 @@ Describe 'Sync-GeneratedFolder' {
     }
 }
 
-Describe 'Template workflow action tags (#50)' {
-    # Dependabot updates the action tags under .github/workflows/ and, through a second entry of its directories list,
-    # under template/.github/workflows/ (CONTRIBUTING section 4). This guard proves the two sets stay equal: every
-    # third-party action a template workflow uses has the same ref as in the engine's own workflows. The engine's own
-    # actions (ALCops/rulebook-engine/actions/<Name>@main, rewritten by the deploy, D53) and local ./ paths are not
-    # third-party and are left out.
+Describe 'Third-party action tags' {
+    # Dependabot updates the action tags under .github/workflows/ and, through two more entries of its directories list,
+    # under template/.github/workflows/ and in the composite actions under actions/ (CONTRIBUTING section 4). This guard
+    # proves the sets stay equal: every third-party action a template workflow uses has the same ref as in the engine's
+    # own workflows, and one a composite action uses has one pinned ref, the same as there when used there. The
+    # engine's own actions (ALCops/rulebook-engine/actions/<Name>@main, rewritten by the deploy, D53) and local ./ paths
+    # are not third-party and are left out.
     BeforeAll {
         function Get-WorkflowActionRef {
             # One entry (File, Action, Ref) per third-party uses: line in the *.yml and *.yaml files of a folder.
@@ -833,44 +834,109 @@ Describe 'Template workflow action tags (#50)' {
             return $folder
         }
 
+        function Get-CompositeActionRef {
+            # Get-WorkflowActionRef for every folder directly under an actions/ folder, File as <folder>/<file>.
+            param([string]$Folder)
+            foreach ($action in @(Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object Name)) {
+                foreach ($entry in @(Get-WorkflowActionRef -Folder $action.FullName)) {
+                    [pscustomobject]@{ File = '{0}/{1}' -f $action.Name, $entry.File; Action = $entry.Action; Ref = $entry.Ref }
+                }
+            }
+        }
+
+        function Compare-CompositeActionRef {
+            # A finding per composite action reference that has no ref, is not pinned to a version tag or a full commit
+            # sha, or whose action has another ref in a composite action or an engine workflow. No counterpart is fine.
+            param([object[]]$Composite, [object[]]$Engine)
+            foreach ($entry in $Composite) {
+                $refs = @(@($Composite) + @($Engine) | Where-Object { $_.Action -eq $entry.Action } | ForEach-Object Ref | Sort-Object -Unique)
+                if ([string]::IsNullOrEmpty($entry.Ref)) {
+                    '{0}: {1} has no ref' -f $entry.File, $entry.Action
+                } elseif ($entry.Ref -cnotmatch '^(?:v\d+(?:\.\d+)*|[0-9a-f]{40})$') {
+                    '{0}: {1}@{2} is not a version tag or a commit sha' -f $entry.File, $entry.Action, $entry.Ref
+                } elseif ($refs.Count -gt 1) {
+                    '{0}: {1} is used at several refs in actions/ and .github/workflows/ ({2})' -f $entry.File, $entry.Action, ($refs -join ', ')
+                }
+            }
+        }
+
+        $script:compositeActions = Join-Path $repoRoot 'actions'
         $script:engineWorkflows = Join-Path $repoRoot '.github' 'workflows'
         $script:templateWorkflows = Join-Path $templateDir '.github' 'workflows'
     }
 
-    It 'gives every third-party action under template/.github/workflows/ the ref of the engine workflows' {
-        $template = @(Get-WorkflowActionRef -Folder $templateWorkflows)
-        $template.Count | Should-BeGreaterThan 0
-        @(Compare-WorkflowActionRef -Template $template -Engine @(Get-WorkflowActionRef -Folder $engineWorkflows)) | Should-BeCollection @()
-    }
-
-    It 'reports a stale tag, a missing counterpart and a missing ref, and leaves the engine actions and local paths out' {
-        $engine = Write-WorkflowFolder @{
-            'ci.yml' = "steps:`n  - uses: actions/checkout@v7`n  - uses: ./actions/Validate`n  - uses: actions/upload-artifact@v7 # pinned`n"
+    Context 'Template workflow action tags (#50)' {
+        It 'gives every third-party action under template/.github/workflows/ the ref of the engine workflows' {
+            $template = @(Get-WorkflowActionRef -Folder $templateWorkflows)
+            $template.Count | Should-BeGreaterThan 0
+            @(Compare-WorkflowActionRef -Template $template -Engine @(Get-WorkflowActionRef -Folder $engineWorkflows)) | Should-BeCollection @()
         }
-        $template = Write-WorkflowFolder @{
-            'A.yaml' = "steps:`n      - name: Checkout`n        uses: actions/checkout@v6`n      - uses: ALCops/rulebook-engine/actions/Validate@main`n"
-            'B.yml'  = "steps:`n  - uses: 'actions/upload-artifact@v7'`n  - uses: actions/cache@v4`n  - uses: actions/setup-node`n"
-            'c.txt'  = "uses: actions/other@v1`n"
+
+        It 'reports a stale tag, a missing counterpart and a missing ref, and leaves the engine actions and local paths out' {
+            $engine = Write-WorkflowFolder @{
+                'ci.yml' = "steps:`n  - uses: actions/checkout@v7`n  - uses: ./actions/Validate`n  - uses: actions/upload-artifact@v7 # pinned`n"
+            }
+            $template = Write-WorkflowFolder @{
+                'A.yaml' = "steps:`n      - name: Checkout`n        uses: actions/checkout@v6`n      - uses: ALCops/rulebook-engine/actions/Validate@main`n"
+                'B.yml'  = "steps:`n  - uses: 'actions/upload-artifact@v7'`n  - uses: actions/cache@v4`n  - uses: actions/setup-node`n"
+                'c.txt'  = "uses: actions/other@v1`n"
+            }
+            $found = @(Compare-WorkflowActionRef -Template @(Get-WorkflowActionRef -Folder $template) -Engine @(Get-WorkflowActionRef -Folder $engine))
+            $found | Should-BeCollection @(
+                'A.yaml: actions/checkout@v6 differs from @v7 in .github/workflows/'
+                'B.yml: actions/cache@v4 has no counterpart in .github/workflows/'
+                'B.yml: actions/setup-node has no ref'
+            )
         }
-        $found = @(Compare-WorkflowActionRef -Template @(Get-WorkflowActionRef -Folder $template) -Engine @(Get-WorkflowActionRef -Folder $engine))
-        $found | Should-BeCollection @(
-            'A.yaml: actions/checkout@v6 differs from @v7 in .github/workflows/'
-            'B.yml: actions/cache@v4 has no counterpart in .github/workflows/'
-            'B.yml: actions/setup-node has no ref'
-        )
+
+        It 'reports a counterpart used at several refs' {
+            $engine = Write-WorkflowFolder @{ 'a.yml' = "  - uses: actions/checkout@v6`n"; 'b.yml' = "  - uses: actions/checkout@v7`n" }
+            $template = Write-WorkflowFolder @{ 'T.yaml' = "  - uses: actions/checkout@v7`n" }
+            @(Compare-WorkflowActionRef -Template @(Get-WorkflowActionRef -Folder $template) -Engine @(Get-WorkflowActionRef -Folder $engine)) |
+                Should-BeCollection @('T.yaml: actions/checkout is used at several refs in .github/workflows/ (v6, v7)')
+        }
     }
 
-    It 'reports a counterpart used at several refs' {
-        $engine = Write-WorkflowFolder @{ 'a.yml' = "  - uses: actions/checkout@v6`n"; 'b.yml' = "  - uses: actions/checkout@v7`n" }
-        $template = Write-WorkflowFolder @{ 'T.yaml' = "  - uses: actions/checkout@v7`n" }
-        @(Compare-WorkflowActionRef -Template @(Get-WorkflowActionRef -Folder $template) -Engine @(Get-WorkflowActionRef -Folder $engine)) |
-            Should-BeCollection @('T.yaml: actions/checkout is used at several refs in .github/workflows/ (v6, v7)')
+    Context 'Composite action tags (#172)' {
+        It 'pins every third-party action of the composite actions, at the one ref the engine uses' {
+            $composite = @(Get-CompositeActionRef -Folder $compositeActions)
+            $composite.Count | Should-BeGreaterThan 0
+            @(Compare-CompositeActionRef -Composite $composite -Engine @(Get-WorkflowActionRef -Folder $engineWorkflows)) | Should-BeCollection @()
+        }
+
+        It 'has every action directly under actions/, where the Dependabot glob /actions/* reads it' {
+            $files = @(Get-ChildItem -LiteralPath $compositeActions -Recurse -File | Where-Object { $_.Name -match '^action\.ya?ml$' })
+            $files.Count | Should-BeGreaterThan 0
+            @($files | Where-Object { $_.Directory.Parent.FullName -ne $compositeActions } | ForEach-Object FullName) | Should-BeCollection @()
+        }
+
+        It 'reports a missing ref, a branch and a ref that differs, and accepts a sha and an action no workflow uses' {
+            $engine = Write-WorkflowFolder @{ 'ci.yml' = "  - uses: actions/checkout@v7`n" }
+            $actions = Get-TestFolder
+            New-Item -ItemType Directory -Path $actions | Out-Null
+            $texts = @{
+                'A' = "    - uses: actions/checkout@v6`n    - uses: actions/cache@main`n    - uses: actions/setup-node`n"
+                'B' = "    - uses: actions/deploy-pages@v5`n    - uses: actions/stale@$('a' * 40) # v9`n    - uses: actions/labeler@v5`n"
+                'C' = "    - uses: actions/labeler@v6.1`n    - uses: ./actions/Validate`n"
+            }
+            foreach ($name in $texts.Keys) {
+                New-Item -ItemType Directory -Path (Join-Path $actions $name) | Out-Null
+                [System.IO.File]::WriteAllText((Join-Path $actions $name 'action.yaml'), $texts[$name])
+            }
+            @(Compare-CompositeActionRef -Composite @(Get-CompositeActionRef -Folder $actions) -Engine @(Get-WorkflowActionRef -Folder $engine)) | Should-BeCollection @(
+                'A/action.yaml: actions/checkout is used at several refs in actions/ and .github/workflows/ (v6, v7)'
+                'A/action.yaml: actions/cache@main is not a version tag or a commit sha'
+                'A/action.yaml: actions/setup-node has no ref'
+                'B/action.yaml: actions/labeler is used at several refs in actions/ and .github/workflows/ (v5, v6.1)'
+                'C/action.yaml: actions/labeler is used at several refs in actions/ and .github/workflows/ (v5, v6.1)'
+            )
+        }
     }
 
-    It 'has Dependabot scan template/.github/workflows/ next to the root, and leave the engine''s own actions alone' {
+    It 'has Dependabot scan template/.github/workflows/ and the composite actions next to the root, and leave the engine''s own actions alone' {
         $config = [System.IO.File]::ReadAllText((Join-Path $repoRoot '.github' 'dependabot.yml'))
         $config | Should-MatchString '(?m)^  - package-ecosystem: "github-actions"$'
-        $config | Should-MatchString '(?ms)^    directories:\n      - "/"\n      - "/template/\.github/workflows"\n'
+        $config | Should-MatchString '(?ms)^    directories:\n      - "/"\n      - "/template/\.github/workflows"\n      - "/actions/\*"\n    schedule:'
         $config | Should-MatchString '(?m)^      - dependency-name: "ALCops/rulebook-engine\*"$'
         $config | Should-NotMatchString '(?m)^    directory:'
     }
