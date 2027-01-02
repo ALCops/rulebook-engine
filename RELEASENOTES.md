@@ -5,6 +5,7 @@
 - Engine: the testing reference records the full template smoke run with the `GHTOKENWORKFLOW` secret and names the standing smoke repository ([#93](https://github.com/ALCops/rulebook-engine/issues/93))
 - Engine: every test that needs git is skipped on a machine without git, and the testing reference names the skip-guard pattern ([#177](https://github.com/ALCops/rulebook-engine/issues/177))
 - Engine: CI runs the init script with `-RefreshInclude` against the staged site over HTTP and fails when anything but `includedRuleSets` changes or a file that was already right is rewritten ([#182](https://github.com/ALCops/rulebook-engine/issues/182))
+- Engine: git is started by its full path from `PATH`, so a file named `git` in the root of a repository is never run ([#192](https://github.com/ALCops/rulebook-engine/issues/192))
 
 ## v1.0.0-beta.11
 
