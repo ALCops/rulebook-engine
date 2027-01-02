@@ -13,19 +13,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  analyze:
     runs-on: ubuntu-latest
-    # 25, not 15: Pester alone takes 11 to over 14 minutes on ubuntu-26.04 (#187); CONTRIBUTING.md section 4.
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install PSScriptAnalyzer and Pester
+      - name: Install PSScriptAnalyzer
         shell: pwsh
-        run: |
-          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser -SkipPublisherCheck
-          Install-Module Pester -RequiredVersion 6.2.0 -Force -Scope CurrentUser -SkipPublisherCheck
+        run: Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Force -Scope CurrentUser -SkipPublisherCheck
 
       - name: PSScriptAnalyzer
         shell: pwsh
@@ -39,41 +36,98 @@ jobs:
         shell: pwsh
         run: ./tools/rulebook/Test-Rulebook.ps1
 
+  # The suites in four parallel groups (#234): tools/ci/Get-TestGroup.ps1 holds them, a new suite lands in "rest".
+  pester:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # Every group reports, so one run shows every failed test.
+      fail-fast: false
+      matrix:
+        group: [ publish, scan, change, rest ]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Pester
+        shell: pwsh
+        run: Install-Module Pester -RequiredVersion 6.2.0 -Force -Scope CurrentUser -SkipPublisherCheck
+
       - name: Pester
         shell: pwsh
+        env:
+          GROUP: ${{ matrix.group }}
         run: |
           Import-Module Pester -MinimumVersion 6.0
           $config = New-PesterConfiguration
-          $config.Run.Path = 'tests'
+          $config.Run.Path = @(./tools/ci/Get-TestGroup.ps1 -Name $env:GROUP)
           $config.Run.Exit = $true
           $config.TestResult.Enabled = $true
           $config.TestResult.OutputFormat = 'NUnitXml'
-          $config.TestResult.OutputPath = 'testResults.xml'
+          $config.TestResult.OutputPath = "testResults-$env:GROUP.xml"
           # Coverage is a report, not a gate (D51): modules, actions and scripts; tools/rulebook is proven by
-          # Test-Rulebook.ps1 above and by the drift test. The profiler tracer keeps the run fast.
+          # Test-Rulebook.ps1 in the analyze job and by the drift test. The profiler tracer keeps the run fast.
           $config.CodeCoverage.Enabled = $true
           $config.CodeCoverage.Path = @('modules', 'actions', 'scripts')
           $config.CodeCoverage.OutputFormat = 'JaCoCo'
-          $config.CodeCoverage.OutputPath = 'coverage.xml'
+          $config.CodeCoverage.OutputPath = "coverage-$env:GROUP.xml"
           $config.CodeCoverage.UseBreakpoints = $false
           $config.CodeCoverage.CoveragePercentTarget = 0
           $config.Output.Verbosity = 'Normal'
           Invoke-Pester -Configuration $config
 
-      - name: Test summary
-        if: always()
-        shell: pwsh
-        run: $null = ./tools/ci/Write-TestSummary.ps1 -TestResultsPath testResults.xml -CoveragePath coverage.xml
-
-      - name: Upload test results
+      - name: Upload the results of the group
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: testResults
+          name: testResults-${{ matrix.group }}
           path: |
-            testResults.xml
-            coverage.xml
+            testResults-${{ matrix.group }}.xml
+            coverage-${{ matrix.group }}.xml
           if-no-files-found: warn
+
+  # The required check (CONTRIBUTING.md section 6): green only when analyze and every pester group are. It runs always,
+  # because a skipped job satisfies a required check.
+  test:
+    needs: [ analyze, pester ]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the results of every group
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: testResults-*
+          path: results
+          merge-multiple: true
+
+      # One summary of all groups; a group without a results file is one line in it.
+      - name: Test summary
+        shell: pwsh
+        run: |
+          $groups = ./tools/ci/Get-TestGroup.ps1
+          $null = ./tools/ci/Write-TestSummary.ps1 -TestResultsPath @($groups | ForEach-Object { "results/testResults-$_.xml" }) -CoveragePath @($groups | ForEach-Object { "results/coverage-$_.xml" })
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        with:
+          name: testResults
+          path: results/
+          if-no-files-found: warn
+
+      - name: Fail when a job it needs did not succeed
+        if: needs.analyze.result != 'success' || needs.pester.result != 'success'
+        shell: bash
+        env:
+          ANALYZE: ${{ needs.analyze.result }}
+          PESTER: ${{ needs.pester.result }}
+        run: |
+          echo "::error::analyze: $ANALYZE, pester: $PESTER; the failed tests are in the job summary"
+          exit 1
 
   # The promise of docs/releasing.md section 4 against the last release (#106): schemas, settings keys, Validate check
   # severities, action inputs and outputs, file classes. Not a required check; testing.md section 4.1.
