@@ -58,7 +58,7 @@ gh api -X PATCH repos/$R/issues/<run> -F body=@<file>
 At the end of the run (SKILL.md step 8), after the body with its `Ended:` line, in this order: the title, the count of unticked task lines, the *Run ended* comment that states the count, and the close only when the count is 0. Two calls, because the comment text needs the count. The count is taken from the body you just wrote; a read that fails is not 0: stop and leave the issue open, the next tick completes the tail (step 1).
 
 ```sh
-gh api -X PATCH repos/$R/issues/<run> -f title="<title>: <a> merged, <b> parked, <c> filed" --jq .title || exit 1
+gh api -X PATCH repos/$R/issues/<run> -f title="<title>: <a> merged, <b> parked, <c> filed" --jq .title || exit 1   # only when the title has no counts yet
 gh api repos/$R/issues/<run> --jq .body > <file> || exit 1
 k=$(grep -c '^- \[ \]' <file> || true); echo "k=$k"   # grep exits 1 when the count is 0, which is the close case
 ```
