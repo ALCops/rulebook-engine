@@ -28,6 +28,7 @@
 - Docs: config-dependencies.md says that LC0091 and LC0092 fire without an `alcops.json`, and what each LinterCop setting changes ([#158](https://github.com/ALCops/rulebook-engine/issues/158))
 - Docs: overlaps.md says that AS0013 checks a field id against the app's own `idRanges` only, and why it still contradicts PTE0002 ([#159](https://github.com/ALCops/rulebook-engine/issues/159))
 - Endpoints: `endpoints.includeJustifications` in the settings writes the justification of the override, stage, level or quarantine entry that decided each rule into `rulesets/`; off by default, so no endpoint changes until you turn it on, and the text is then public with the endpoints ([#162](https://github.com/ALCops/rulebook-engine/issues/162))
+- Cart: a rule with a change in the cart has the badge `in cart` on every stage page and on its rule page, and the badge follows the cart, also from another tab ([#166](https://github.com/ALCops/rulebook-engine/issues/166))
 
 ## v1.0.0-beta.10
 
