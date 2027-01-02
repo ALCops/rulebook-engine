@@ -164,11 +164,11 @@ function New-TinyFixtureRepo {
 $script:FixtureTemplatesRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'fixtures' 'templates'
 
 function New-SmallTemplate {
-    # A copy of the engine's template/ with about 50 of its 634 ids, for the tests that prove a mechanism and not the
-    # shipped content: what the engine writes per cell costs seconds on the full catalog and a fraction on this one
-    # (#234). Same settings, levels, stages, skeletons and site; docs/ is left out. Keeps every 20th catalog id, the
-    # first three ids of every level and stage file and the ids of -Id, then regenerates rulesets/. Needs
-    # Rulebook.Generate imported by the suite (Update-RulebookEndpoints). Returns the destination path.
+    # A copy of the engine's template/ with about 45 of its 634 ids and no twin pair, for the tests that prove a
+    # mechanism and not the shipped content: what the engine writes per cell costs seconds on the full catalog and a
+    # fraction on this one (#234). Same settings, levels, stages, skeletons and site; docs/ is left out. Keeps every
+    # 20th catalog id, the first three ids of every level and stage file and the ids of -Id, then regenerates
+    # rulesets/. Needs Rulebook.Generate imported by the suite (Update-RulebookEndpoints). Returns the destination path.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; writes only to TestDrive')]
     param([Parameter(Mandatory)][string]$Destination, [string[]]$Id = @())
     $template = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'template'

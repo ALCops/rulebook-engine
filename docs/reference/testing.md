@@ -58,7 +58,7 @@ The suites dot-source these in `BeforeAll`:
 
 | Helper | Main functions |
 |---|---|
-| `tests/Helpers/RepoFixture.ps1` | `New-FixtureRepo` (a fixture copied into a folder, an overlay over `valid-minimal`), `Copy-FixtureTree`, `Write-FixtureText`, `Edit-FixtureJson` (edit a JSON file with a scriptblock), `New-FixtureGitRepo` (init, add, commit; returns the sha), `New-BareFixtureRepo`, `Add-RejectPushHook` (a pre-receive hook that refuses `main`, or every push with `-All`: the stand-in for branch protection), `Copy-FixtureTemplate`, `New-SyntheticRulebook` (the 650-id performance rulebook), `New-SmallTemplate` (a copy of `template/` cut down to about 50 of its 634 ids with regenerated endpoints, for tests that stage or generate but do not check the shipped content). |
+| `tests/Helpers/RepoFixture.ps1` | `New-FixtureRepo` (a fixture copied into a folder, an overlay over `valid-minimal`), `Copy-FixtureTree`, `Write-FixtureText`, `Edit-FixtureJson` (edit a JSON file with a scriptblock), `New-FixtureGitRepo` (init, add, commit; returns the sha), `New-BareFixtureRepo`, `Add-RejectPushHook` (a pre-receive hook that refuses `main`, or every push with `-All`: the stand-in for branch protection), `Copy-FixtureTemplate`, `New-SyntheticRulebook` (the 650-id performance rulebook), `New-SmallTemplate` (a copy of `template/` cut down to about 45 of its 634 ids, without a twin pair, with regenerated endpoints, for tests that stage or generate but do not check the shipped content). |
 | `tests/Helpers/StubFeed.ps1` | `New-StubFeed` (a NuGet flat container of stub packages), `Expand-StubPackage`, `Get-FaultyToolsFolder`; builds the stubs in a child pwsh and caches them by source hash. |
 | `tests/Helpers/MarkdownCheck.ps1` | The checks of `Docs.Tests.ps1`: relative links and anchors (`Test-MarkdownLink`), fenced JSON (`Test-MarkdownJson`), the page shape of the user documentation (`Test-MarkdownShape`, `Test-MarkdownTroubleshooting`). |
 | `tests/Helpers/HugoStub.ps1` | A stand-in for `hugo`, passed as `-HugoPath`: records its arguments in `$env:HUGO_STUB_LOG`, writes the pages and assets the shipped site writes from `<site>/data/rulebook.json` (index with the matrix marker, stage, level, setup and rule pages), leaves the marker out with `$env:HUGO_STUB_NOMARKER` and exits with `$env:HUGO_STUB_EXIT` after 25 lines of output. The Site and Publish action suites use it, so the `pester` jobs need no Hugo. |
@@ -99,15 +99,15 @@ git worktree remove ../last-release
 
 ### 4.2 Durations
 
-Measured for [#234](https://github.com/ALCops/rulebook-engine/issues/234). The CI column is run [53285406034](https://github.com/ALCops/rulebook-engine/actions/runs/53285406034) of 2027-01-02 (ubuntu-26.04, one `test` job, coverage on), from its `testResults.xml`, before the change; the local columns are one Windows machine, each suite alone, coverage off, before and after it.
+Measured for [#234](https://github.com/ALCops/rulebook-engine/issues/234). *CI before* is run [53285406034](https://github.com/ALCops/rulebook-engine/actions/runs/53285406034) of 2027-01-02 (ubuntu-26.04, one `test` job), *CI after* is run [53293881644](https://github.com/ALCops/rulebook-engine/actions/runs/53293881644), the first with the four groups (`ubuntu-latest`); both with coverage on, from their `testResults` files. The local columns are one Windows machine, each suite alone, coverage off.
 
-| Suite | Tests | CI before (s) | Local before (s) | Local after (s) |
-|---|---|---|---|---|
-| `Publish.Action.Tests.ps1` | 69 | 238.0 | 211 | 134 |
-| `Rulebook.Publish.Tests.ps1` | 123 | 151.5 | 89 | 47 |
-| `Rulebook.Scan.Tests.ps1` | 63 | 75.0 | 115 | 70 |
+| Suite | Tests | CI before (s) | CI after (s) | Local before (s) | Local after (s) |
+|---|---|---|---|---|---|
+| `Publish.Action.Tests.ps1` | 69 | 238.0 | 43.6 | 211 | 134 |
+| `Rulebook.Publish.Tests.ps1` | 123 | 151.5 | 38.7 | 89 | 47 |
+| `Rulebook.Scan.Tests.ps1` | 63 | 75.0 | 31.7 | 115 | 70 |
 
-Of the 134 s of the Publish action suite, 76 s are one test that asks 37 URLs of a closed port: on that Windows machine a refused connection takes 2 s, while in CI the whole test took about as long as its one stage. The suites that run git (the push tests of Publish and Scan, Update, Edit, ApplyChangeSet) are also much slower on Windows than in CI.
+Of the 134 s of the Publish action suite, 76 s are one test that asks 37 URLs of a closed port: on that Windows machine a refused connection takes 2 s, while the whole test takes 1.2 s in CI after the change. The suites that run git (the push tests of Publish and Scan, Update, Edit, ApplyChangeSet) are also much slower on Windows than in CI.
 
 **What the time went to.** In CI, per test, before the change:
 
@@ -120,35 +120,35 @@ Of the 134 s of the Publish action suite, 76 s are one test that asks 37 URLs of
 | Publish: ten more tests that stage a template copy | 6.2 to 11.3 each | One stage, or the site data of one. |
 | Scan: `records no commit without git ...` and `records the checked-out commit through Invoke-Git` | 34.1 and 17.1 | The feed path did not exist, so it was requested as a URL and each scan waited for the retries (2, 5 and 10 s). |
 
-**What changed.** The tests of the Publish suites that prove a mechanism stage a small template (`New-SmallTemplate`, section 3); the shipped content and its counts are still staged from `template/` by the first stage test of the action suite and the first `Describe` of the module suite. The two scan tests use an empty feed. No test was removed, and on Windows the merged coverage of the four groups has the same covered lines as the CI run before the change, plus the five of the assembly-resolve handler that only Windows covers (section 6).
+**What changed.** The tests of the Publish suites that prove a mechanism stage a small template (`New-SmallTemplate`, section 3); the shipped content and its counts are still staged from `template/` by the first stage test of the action suite and the first `Describe` of the module suite. The two scan tests use an empty feed. No test was removed, and the merged coverage of the four groups is that of the run before: 7499 of 7671 lines in both CI runs. The slowest test left in the three suites is that first stage test of the action suite, 12.8 s; every other one is under 5 s.
 
-**The groups** (`tools/ci/Get-TestGroup.ps1`) are balanced on the seconds of the same run, with an estimate for the three suites above:
+**The groups** (`tools/ci/Get-TestGroup.ps1`) and the seconds of their suites in the same two runs. The Pester step took 166 s in `publish`, 147 s in `scan`, 109 s in `change` and 134 s in `rest`:
 
-| Suite | CI before (s) | Group |
-|---|---|---|
-| `Publish.Action.Tests.ps1` | 238.0 | `publish` |
-| `Rulebook.Publish.Tests.ps1` | 151.5 | `publish` |
-| `Rulebook.Scan.Tests.ps1` | 75.0 | `scan` |
-| `ScanDiagnostics.Action.Tests.ps1` | 38.0 | `scan` |
-| `Rulebook.Update.Tests.ps1` | 33.5 | `rest` |
-| `ApplyChangeSet.Action.Tests.ps1` | 33.3 | `change` |
-| `Rulebook.Edit.Tests.ps1` | 31.8 | `change` |
-| `Rulebook.Template.Tests.ps1` | 25.9 | `publish` |
-| `Test-Rulebook.Tests.ps1` | 25.1 | `scan` |
-| `Rulebook.Validate.Tests.ps1` | 22.1 | `change` |
-| `Validate.Action.Tests.ps1` | 20.8 | `rest` |
-| `Get-RulebookSkeletons.Tests.ps1` | 14.6 | `rest` |
-| `Rulebook.Site.Tests.ps1` | 13.8 | `publish` |
-| `CheckForUpdates.Action.Tests.ps1` | 13.5 | `rest` |
-| `Rulebook.Generate.Tests.ps1` | 11.5 | `change` |
-| `ChangeRule.Action.Tests.ps1` | 9.4 | `change` |
-| `Rulebook.Extract.Tests.ps1` | 8.8 | `scan` |
-| `Rulebook.Levels.Tests.ps1` | 8.3 | `publish` |
-| `Rulebook.Deploy.Tests.ps1` | 6.2 | `rest` |
-| `Fixtures.Tests.ps1` | 5.7 | `rest` |
-| `Rulebook.GitHub.Tests.ps1` | 3.9 | `rest` |
+| Suite | CI before (s) | CI after (s) | Group |
+|---|---|---|---|
+| `Publish.Action.Tests.ps1` | 238.0 | 43.6 | `publish` |
+| `Rulebook.Publish.Tests.ps1` | 151.5 | 38.7 | `publish` |
+| `Rulebook.Scan.Tests.ps1` | 75.0 | 31.7 | `scan` |
+| `ScanDiagnostics.Action.Tests.ps1` | 38.0 | 53.2 | `scan` |
+| `Rulebook.Update.Tests.ps1` | 33.5 | 30.0 | `rest` |
+| `ApplyChangeSet.Action.Tests.ps1` | 33.3 | 27.5 | `change` |
+| `Rulebook.Edit.Tests.ps1` | 31.8 | 26.4 | `change` |
+| `Rulebook.Template.Tests.ps1` | 25.9 | 31.2 | `publish` |
+| `Test-Rulebook.Tests.ps1` | 25.1 | 23.8 | `scan` |
+| `Rulebook.Validate.Tests.ps1` | 22.1 | 19.5 | `change` |
+| `Validate.Action.Tests.ps1` | 20.8 | 19.5 | `rest` |
+| `Get-RulebookSkeletons.Tests.ps1` | 14.6 | 14.0 | `rest` |
+| `Rulebook.Site.Tests.ps1` | 13.8 | 16.6 | `publish` |
+| `CheckForUpdates.Action.Tests.ps1` | 13.5 | 16.8 | `rest` |
+| `Rulebook.Generate.Tests.ps1` | 11.5 | 10.0 | `change` |
+| `ChangeRule.Action.Tests.ps1` | 9.4 | 7.9 | `change` |
+| `Rulebook.Extract.Tests.ps1` | 8.8 | 13.6 | `scan` |
+| `Rulebook.Levels.Tests.ps1` | 8.3 | 10.2 | `publish` |
+| `Rulebook.Deploy.Tests.ps1` | 6.2 | 5.7 | `rest` |
+| `Fixtures.Tests.ps1` | 5.7 | 5.9 | `rest` |
+| `Rulebook.GitHub.Tests.ps1` | 3.9 | 3.4 | `rest` |
 
-The suites not in the table take less than 3 s each.
+The suites not in the table took less than 3 s each before the change.
 
 **Coverage.** Three suites, each run alone without and with it on the Windows machine: the Scan suite took 115 and 117 s, the ApplyChangeSet suite 69 and 79 s, the Site suite 18 and 22 s, and every Pester run took about 20 s more to instrument the sources and write the report. With the groups side by side, three of them took 1.45 to 1.55 times as long with coverage as without. It stays on in every group: D51 reports it on every run.
 

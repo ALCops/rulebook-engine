@@ -132,15 +132,17 @@ After any change to `docs/rulebook/`, `modules/Rulebook.Template.psm1`, `modules
 
 `.github/workflows/ci.yml` runs on every pull request and on every push to `main` or a release branch (`v*`), on `ubuntu-latest`:
 
-| Job | Timeout | What |
-|---|---|---|
-| `analyze` | 10 minutes | PSScriptAnalyzer over the whole repository (fails on any finding, after printing the findings table) and the matrix checks V1 to V15 (`tools/rulebook/Test-Rulebook.ps1`, which exits 1 on a failed check). |
-| `pester (publish)`, `pester (scan)`, `pester (change)`, `pester (rest)` | 10 minutes each | One group of suites each, in parallel. |
-| `test` | 5 minutes | Waits for `analyze` and every `pester` job, writes the job summary of all groups and fails unless all of them succeeded. The required check (section 6). |
-| `scan-action` | 20 minutes | Below. |
-| `compat`, `validate-action`, `publish-action`, `update-action`, `changerule-action`, `applychangeset-action`, `compile-fixture` | 15 minutes each | Below. |
+| Job | Timeout | Took | What |
+|---|---|---|---|
+| `analyze` | 10 minutes | 77 s | PSScriptAnalyzer over the whole repository (fails on any finding, after printing the findings table) and the matrix checks V1 to V15 (`tools/rulebook/Test-Rulebook.ps1`, which exits 1 on a failed check). |
+| `pester (publish)`, `pester (scan)`, `pester (change)`, `pester (rest)` | 10 minutes each | 187, 166, 129 and 155 s (Pester 166, 147, 109 and 134 s) | One group of suites each, in parallel. |
+| `test` | 5 minutes | 11 s | Waits for `analyze` and every `pester` job, writes the job summary of all groups and fails unless all of them succeeded. The required check (section 6). |
+| `scan-action` | 20 minutes | | Below. |
+| `compat`, `validate-action`, `publish-action`, `update-action`, `changerule-action`, `applychangeset-action`, `compile-fixture` | 15 minutes each | | Below. |
 
-Until [#234](https://github.com/ALCops/rulebook-engine/issues/234) one `test` job did all of the first three rows: 14 min 54 s, of which Pester 807 s, and its 15-minute timeout cancelled one run on `main` four times in a row on 2027-01-02 ([#187](https://github.com/ALCops/rulebook-engine/issues/187), [#152](https://github.com/ALCops/rulebook-engine/issues/152)). The slow suites are faster now and the rest runs in parallel; the durations per suite, and how they were measured, are in [docs/reference/testing.md](docs/reference/testing.md) section 4.2. A `pester` job that comes near its timeout means a slow suite: read the Seconds column of the job summary and fix the suite, or move one to another group, before raising the timeout.
+The column *Took* is CI run [53293881644](https://github.com/ALCops/rulebook-engine/actions/runs/53293881644), the first with this layout; the whole workflow took 4 min 49 s. The slowest `pester` job uses a third of its timeout.
+
+Until [#234](https://github.com/ALCops/rulebook-engine/issues/234) one `test` job did all of the first three rows: 14 min 54 s, of which Pester 807 s. Its 15-minute timeout cancelled one run on `main` four times in a row on 2027-01-02, and was 25 minutes from then until the split ([#233](https://github.com/ALCops/rulebook-engine/pull/233), [#187](https://github.com/ALCops/rulebook-engine/issues/187), [#152](https://github.com/ALCops/rulebook-engine/issues/152)). The slow suites are faster now and the rest runs in parallel; the durations per suite, and how they were measured, are in [docs/reference/testing.md](docs/reference/testing.md) section 4.2. A `pester` job that comes near its timeout means a slow suite: read the Seconds column of the job summary and fix the suite, or move one to another group, before raising the timeout.
 
 `tools/ci/Get-TestGroup.ps1` holds the groups; the group `rest` is every suite the other three do not list, so a new suite runs without an edit, and `tests/Get-TestGroup.Tests.ps1` fails when a suite is in no group or the matrix misses a group. A `pester` job installs Pester 6 and runs its suites with `Normal` verbosity and JaCoCo line coverage of `modules/`, `actions/` and `scripts/` (profiler tracer, no target: coverage is a report, not a gate, [D51](docs/adr/0051-test-coverage-is-a-report-not-a-gate.md)); the documentation suite reads the user documentation from `template/` of the checkout. `test` writes the summary with `tools/ci/Write-TestSummary.ps1`: a Pester table per test file, a coverage table per source file, merged over the groups, and one error annotation per failed test. Read it on the run's Summary tab, `gh` does not show it; the tables and the accepted untested paths are described in [docs/reference/testing.md](docs/reference/testing.md) sections 4 and 6. Its `testResults` artifact holds `testResults-<group>.xml` (NUnit) and `coverage-<group>.xml` (JaCoCo) of every group, also after a failure. `test` runs with `if: always()`, because GitHub counts a skipped job as a passed required check. The workflow token is read-only, and a new push to a pull request cancels its running job; pushes to `main` and release branches always finish.
 
