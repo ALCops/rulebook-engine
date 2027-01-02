@@ -1,7 +1,8 @@
 # Init script suite for WP06 (#8): scripts/Get-RulebookSkeletons.ps1 run in-process against a site staged by
 # New-RulebookPublishStage from a copy of template/. Invoke-WebRequest is mocked without -ModuleName: the script is
 # invoked with & from this file, so it resolves the command in this session state and finds the mock. The real HTTP
-# path is exercised by the publish-action job in ci.yml, which serves the staged site with python3 -m http.server.
+# path is exercised by the publish-action job in ci.yml, which serves the staged site with python3 -m http.server and
+# runs the script as a plain download and with -RefreshInclude.
 
 BeforeAll {
     # The docs, schema and script URLs follow the engine ref: clear what a runner step would set, restore it in AfterAll.
