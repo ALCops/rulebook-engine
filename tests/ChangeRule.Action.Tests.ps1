@@ -378,7 +378,7 @@ Describe 'ChangeRule.ps1' {
         $run.Result.Annotations[-1] | Should-Be '::error title=ChangeRule::The base branch moved since the change was planned (main aaaaaaa is now bbbbbbb); nothing was pushed. Run the workflow again.'
     }
 
-    It 'reports failure push with the token hint when the clone fails' {
+    It 'reports failure push with the token hint when the clone fails' -Skip:$gitMissing {
         $run = Invoke-Entry @{ RepositoryRoot = (Copy-Minimal); RuleId = 'LC0015'; Action = 'None'; Levels = 'strict'; Stages = 'ci'; Token = 'ghp_x'; RemoteUrl = (Join-Path (Get-TestFolder) 'missing.git') }
         $run.Result.Failure | Should-Be 'push'
         $run.Result.Annotations[-1] | Should-BeLikeString "::error title=ChangeRule::Failed to push the rule change. Make sure that the token in the secret GHTOKENWORKFLOW is not expired*Could not clone branch 'main'*"

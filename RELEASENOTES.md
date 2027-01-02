@@ -3,6 +3,7 @@
 ## v1.0.0-beta.12
 
 - Engine: the testing reference records the full template smoke run with the `GHTOKENWORKFLOW` secret and names the standing smoke repository ([#93](https://github.com/ALCops/rulebook-engine/issues/93))
+- Engine: every test that needs git is skipped on a machine without git, and the testing reference names the skip-guard pattern ([#177](https://github.com/ALCops/rulebook-engine/issues/177))
 
 ## v1.0.0-beta.11
 

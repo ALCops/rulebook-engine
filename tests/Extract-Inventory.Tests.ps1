@@ -3,6 +3,10 @@
 # a compiler with one warning and four empty Microsoft cops, and an Analyzers git repository with one id per cop at
 # tag v1.0.0, whose main moved on afterwards (title, severity, enablement and a new id of ApplicationCop).
 
+BeforeDiscovery {
+    $script:gitMissing = $null -eq (Get-Command git -ErrorAction SilentlyContinue)
+}
+
 BeforeAll {
     $script:repoRoot = Split-Path -Parent $PSScriptRoot
     $script:entry = Join-Path $repoRoot 'tools' 'rulebook' 'Extract-Inventory.ps1'
@@ -34,7 +38,7 @@ AfterAll {
     Remove-Module Rulebook.Generate, Rulebook.Common -ErrorAction SilentlyContinue
 }
 
-Describe 'Extract-Inventory.ps1' {
+Describe 'Extract-Inventory.ps1' -Skip:$gitMissing {
     BeforeAll {
         # In the Describe, not at the root: Pester removes what a Describe adds with -Force, and git objects are read-only.
         $script:sdk = Join-Path $TestDrive 'sdk'
