@@ -52,8 +52,15 @@ if (config && panel && toggle && overlay) {
   };
   let cart = load();
 
+  let saved = true;
+
   const save = () => {
-    try { localStorage.setItem(key, JSON.stringify(cart)); } catch (error) { /* private mode: the cart lives until the page closes */ }
+    try {
+      localStorage.setItem(key, JSON.stringify(cart));
+      saved = true;
+    } catch (error) {
+      saved = false; // private mode or a full storage: the cart lives until the page closes
+    }
   };
 
   // Fetched once; a failed fetch is not kept, so the next action tries again.
@@ -209,6 +216,10 @@ if (config && panel && toggle && overlay) {
     });
   };
 
+  // Every page load and every change of the list tells matrix.js which rules the cart holds (#166); matrix.js runs
+  // before this module, so it hears the first one too. Typing a note or a justification changes no id.
+  const announce = () => document.dispatchEvent(new CustomEvent('rulebook:cart', { detail: { ids: core.cartRuleIds(cart) } }));
+
   // A throw (a repository the data file does not name, a broken character) shows in the status, never a dead cart.
   const render = () => {
     try {
@@ -217,6 +228,7 @@ if (config && panel && toggle && overlay) {
       submit.disabled = true;
       fail(error);
     }
+    announce();
   };
 
   // The drawer: shown or hidden with its overlay, aria-expanded on the Cart button, the is-open class on <body> (the
@@ -356,9 +368,22 @@ if (config && panel && toggle && overlay) {
     if (cart.changes.length === 0 || window.confirm('Remove every change from the cart?')) update(core.clearCart());
   });
 
-  // Another tab of the same site changed the cart.
+  // Another tab of the same site changed the cart; this page then holds what is stored, also after a failed write.
   window.addEventListener('storage', (event) => {
-    if (event.key === key) { cart = load(); pendingParts = null; render(); }
+    if (event.key === key) { cart = load(); saved = true; pendingParts = null; render(); }
+  });
+
+  // The Back button can bring a page back as it was left, without a load or a storage event for what changed since. An
+  // unchanged cart keeps the page as it is, a Submit in parts halfway included.
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    let next = cart;
+    try { next = core.restoredCart(cart, localStorage.getItem(key), saved); } catch (error) { /* storage is blocked: keep the cart */ }
+    if (next === cart) return;
+    cart = next;
+    pendingParts = null;
+    status.textContent = '';
+    render();
   });
 
   render();

@@ -271,6 +271,34 @@
     });
   }
 
+  // The "in cart" marker (#166): cart.mjs sends "rulebook:cart" with { ids }, the rules with a change in the cart, on
+  // load and whenever the list changes. A stage page marks the row, after the rule link so a long title cannot cut it
+  // off; a rule page, whose rows are all the same rule, marks its heading. Only script adds it: without JavaScript
+  // there is no cart.
+  function setCartMarker(holder, marked) {
+    if (!holder) return;
+    var marker = holder.querySelector('.mark-cart');
+    if (!marked && marker) marker.remove();
+    if (!marked || marker) return;
+    marker = document.createElement('span');
+    marker.className = 'mark mark-cart';
+    marker.title = 'The cart holds a change for this rule';
+    marker.textContent = 'in cart';
+    var link = holder.querySelector('a');
+    if (link) link.after(marker);
+    else holder.append(marker);
+  }
+
+  document.addEventListener('rulebook:cart', function (event) {
+    var ids = event.detail.ids;
+    var rows = root ? root.querySelectorAll('tbody tr[data-id]') : [];
+    for (var i = 0; i < rows.length; i++) {
+      setCartMarker(rows[i].querySelector('th[scope="row"]'), ids.indexOf(rows[i].dataset.id) >= 0);
+    }
+    var rule = document.querySelector('[data-rulebook-rule]');
+    if (rule) setCartMarker(document.querySelector('main h1'), ids.indexOf(rule.dataset.rulebookRule) >= 0);
+  });
+
   // The Release buttons of the stage page.
   var releases = document.querySelectorAll('button[data-release]');
   for (var i = 0; i < releases.length; i++) {
