@@ -81,6 +81,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: testResults-${{ matrix.group }}
+          # "Re-run failed jobs" uploads under the same name again.
+          overwrite: true
           path: |
             testResults-${{ matrix.group }}.xml
             coverage-${{ matrix.group }}.xml
@@ -113,9 +115,11 @@ jobs:
           $null = ./tools/ci/Write-TestSummary.ps1 -TestResultsPath @($groups | ForEach-Object { "results/testResults-$_.xml" }) -CoveragePath @($groups | ForEach-Object { "results/coverage-$_.xml" })
 
       - name: Upload test results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: testResults
+          overwrite: true
           path: results/
           if-no-files-found: warn
 
