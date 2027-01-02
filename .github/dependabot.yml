@@ -1,14 +1,17 @@
 version: 2
 updates:
   # GitHub Actions used by the workflows (actions/checkout, actions/upload-artifact, ...): the engine's own under
-  # .github/workflows/ (the root entry) and the ones the template ships to every organization repository. Outside the
-  # root, Dependabot reads every *.yml and *.yaml file of the directory itself, so the second entry names the workflow
-  # folder (#50). The template's ALCops/rulebook-engine/actions/<Name>@main references are rewritten by the deploy
-  # (D53) and stay out. The Template suite checks that both sets of tags are equal (CONTRIBUTING section 4).
+  # .github/workflows/ (the root entry), the ones the template ships to every organization repository, and the ones the
+  # composite actions use. Outside the root, Dependabot reads every *.yml and *.yaml file of the directory itself, so
+  # the second entry names the workflow folder (#50) and the third is a glob over the action folders, which a new action
+  # joins by itself (#172; only directories takes a glob, directory does not). The template's
+  # ALCops/rulebook-engine/actions/<Name>@main references are rewritten by the deploy (D53) and stay out. The Template
+  # suite checks the three sets of tags (CONTRIBUTING section 4).
   - package-ecosystem: "github-actions"
     directories:
       - "/"
       - "/template/.github/workflows"
+      - "/actions/*"
     schedule:
       interval: "weekly"
     labels:

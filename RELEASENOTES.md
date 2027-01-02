@@ -30,6 +30,7 @@
 - Endpoints: `endpoints.includeJustifications` in the settings writes the justification of the override, stage, level or quarantine entry that decided each rule into `rulesets/`; off by default, so no endpoint changes until you turn it on, and the text is then public with the endpoints ([#162](https://github.com/ALCops/rulebook-engine/issues/162))
 - Cart: a rule with a change in the cart has the badge `in cart` on every stage page and on its rule page, and the badge follows the cart, also from another tab ([#166](https://github.com/ALCops/rulebook-engine/issues/166))
 - Cart: cleared as soon as Submit has sent the issue form to a new tab, without a dialog, and **Restore the last submission** puts the submitted changes back once, until the browser tab is closed; **Clear** asks in the status line and empties the cart on a second click ([#167](https://github.com/ALCops/rulebook-engine/issues/167))
+- Engine: Dependabot keeps the third-party action tags in the composite actions under `actions/` current, and the Template suite fails when one is not pinned or differs from the engine's workflows ([#172](https://github.com/ALCops/rulebook-engine/issues/172))
 
 ## v1.0.0-beta.10
 
