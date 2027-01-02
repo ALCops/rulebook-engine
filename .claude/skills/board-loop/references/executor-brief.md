@@ -109,6 +109,8 @@ done | parked
 <title; what; why out of scope; acceptance; origin: trusted | untrusted> or none
 ## Cards for the maintainer
 <secrets, resources, human steps> or none
+## Scratch repositories
+<owner/name you created for a live run> or none
 ## Not exercised
 <acceptance criteria not run and why> or none
 ## Question

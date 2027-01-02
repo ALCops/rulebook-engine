@@ -33,13 +33,16 @@ Repositories: <owner/repo, ...>
 
 ## For the maintainer
 
-- [ ] <owner/name>: scratch repository for #<n>, keep or delete
-- [ ] #<n>: skipped, untrusted author and no trusted comment; accept it with a comment or close it
-- [ ] <pull request url>: ready, waiting for the merge
-- [ ] <repo> <branch>: CI red, the run stopped on it
-- [ ] merge refused: <pull request url>
+- none
 
-[One line per thing that only this issue records; `- none` when there is nothing. A parked item or a spin-off is not listed: its own issue carries it. At the end of the run the issue is closed when this list is empty; otherwise it stays open until every line is ticked and the maintainer closes it.]
+[The section is created as `- none` and gets one task line per thing that only this issue records, as it happens (SKILL.md steps 2, 4, 6.3 and 8):
+`- [ ] <owner/name>: scratch repository for #<n>, keep or delete`
+`- [ ] <card from the executor, for #<n>>`
+`- [ ] #<n>: skipped, untrusted author and no trusted comment; accept it with a comment or close it`
+`- [ ] <pull request url>: ready, waiting for the merge`
+`- [ ] <repo> <branch>: CI red, the run stopped on it`
+`- [ ] merge refused: <pull request url>`
+A parked item or a spin-off is not listed: its own issue carries it. At the end of the run the issue is closed when no unticked line is left; otherwise it stays open until every line is ticked and the maintainer closes it.]
 
 <signature>
 ```
@@ -51,7 +54,7 @@ Ended: <yyyy-mm-ddThh:mm:ssZ>
 Reason: <no pickable item | run cap | CI on <repo> red | merge refused: <url> | waiting for the maintainer>; merged <a>, parked <b>, filed <c>
 ```
 
-The title gets `: <a> merged, <b> parked, <c> filed` appended, the *Run ended* comment is posted, and the issue is closed when *For the maintainer* is empty (recipe R4).
+Then, in this order: the title gets `: <a> merged, <b> parked, <c> filed` appended, the unticked lines of *For the maintainer* are counted, the *Run ended* comment is posted with that result, and the issue is closed when the count is 0 (recipe R4).
 
 ## Run ended (comment on the run issue)
 
